@@ -26,16 +26,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog.tsx';
 import { AppLink } from '@/components/ui/app-link.tsx';
-import { legalRelease, savedEntriesConsent } from '@/lib/legal.ts';
+import { legalRelease } from '@/lib/legal.ts';
 
 export function RegisterForm() {
   const { register, isRegistering, registerError } = useAuth();
   const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
   const [pendingRegistration, setPendingRegistration] = useState<RegisterInput | null>(null);
-  const [agreesToTerms, setAgreesToTerms] = useState(false);
-  const [acknowledgesPrivacy, setAcknowledgesPrivacy] = useState(false);
-  const savedEntriesConsentCopy = savedEntriesConsent.entries[0];
-  const [consentsToSavedEntries, setConsentsToSavedEntries] = useState(false);
+  const [agreesToTermsAndPrivacy, setAgreesToTermsAndPrivacy] = useState(false);
   const patienceMessage = useDelayedPendingMessage(
     isRegistering,
     'This is taking a little longer than usual. Thank you for your patience.',
@@ -71,12 +68,6 @@ export function RegisterForm() {
           release: legalRelease.release,
           terms: { version: terms.version, sha256: terms.sha256, accepted: true },
           privacy: { version: privacy.version, sha256: privacy.sha256, accepted: true },
-          savedEntries: {
-            id: savedEntriesConsentCopy.id,
-            version: legalRelease.items.savedEntriesConsent.version,
-            sha256: legalRelease.items.savedEntriesConsent.sha256,
-            accepted: true,
-          },
         },
       },
       {
@@ -109,23 +100,18 @@ export function RegisterForm() {
 
   const onSubmit = (data: RegisterInput) => {
     setPendingRegistration(data);
-    setAgreesToTerms(false);
-    setAcknowledgesPrivacy(false);
-    setConsentsToSavedEntries(false);
+    setAgreesToTermsAndPrivacy(false);
   };
 
   const handleConsentChange = (open: boolean) => {
     if (!open) {
       setPendingRegistration(null);
-      setAgreesToTerms(false);
-      setAcknowledgesPrivacy(false);
-      setConsentsToSavedEntries(false);
+      setAgreesToTermsAndPrivacy(false);
     }
   };
 
   const handleConfirmRegistration = () => {
-    if (!pendingRegistration || !agreesToTerms || !acknowledgesPrivacy || !consentsToSavedEntries)
-      return;
+    if (!pendingRegistration || !agreesToTermsAndPrivacy) return;
 
     const data = pendingRegistration;
     setPendingRegistration(null);
@@ -149,47 +135,22 @@ export function RegisterForm() {
           <div className="space-y-5 text-sm leading-relaxed">
             <div className="flex items-start gap-3">
               <Checkbox
-                id="register-terms-consent"
-                checked={agreesToTerms}
-                onCheckedChange={(checked) => setAgreesToTerms(checked === true)}
-                aria-label="I agree to the Terms of Service"
+                id="register-terms-and-privacy"
+                checked={agreesToTermsAndPrivacy}
+                onCheckedChange={(checked) => setAgreesToTermsAndPrivacy(checked === true)}
+                aria-label="I agree to the Terms of Service and acknowledge the Privacy Policy"
                 className="mt-1"
               />
-              <label htmlFor="register-terms-consent">
+              <label htmlFor="register-terms-and-privacy">
                 I agree to the{' '}
                 <AppLink to="/terms" target="_blank" rel="noreferrer">
                   Terms of Service
                 </AppLink>{' '}
-                .
-              </label>
-            </div>
-            <div className="flex items-start gap-3">
-              <Checkbox
-                id="register-privacy-consent"
-                checked={acknowledgesPrivacy}
-                onCheckedChange={(checked) => setAcknowledgesPrivacy(checked === true)}
-                className="mt-1"
-                aria-label="I acknowledge the Privacy Policy"
-              />
-              <label htmlFor="register-privacy-consent">
-                I acknowledge the{' '}
+                and acknowledge the{' '}
                 <AppLink to="/privacy-policy" target="_blank" rel="noreferrer">
                   Privacy Policy
                 </AppLink>
                 .
-              </label>
-            </div>
-            <div className="flex items-start gap-3">
-              <Checkbox
-                id="register-sensitive-consent"
-                checked={consentsToSavedEntries}
-                onCheckedChange={(checked) => setConsentsToSavedEntries(checked === true)}
-                className="mt-1"
-                aria-label={savedEntriesConsentCopy.checkboxLabel}
-              />
-              <label htmlFor="register-sensitive-consent">
-                <span className="font-medium">{savedEntriesConsentCopy.statement}</span>{' '}
-                {savedEntriesConsentCopy.explanation} {savedEntriesConsentCopy.withdrawal}
               </label>
             </div>
           </div>
@@ -198,9 +159,7 @@ export function RegisterForm() {
             <Button
               type="button"
               onClick={handleConfirmRegistration}
-              disabled={
-                !agreesToTerms || !acknowledgesPrivacy || !consentsToSavedEntries || isRegistering
-              }
+              disabled={!agreesToTermsAndPrivacy || isRegistering}
               className="w-full sm:w-auto"
             >
               {isRegistering ? 'Creating your account...' : 'Agree and create account'}

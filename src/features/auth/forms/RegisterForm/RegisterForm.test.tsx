@@ -30,17 +30,7 @@ describe('RegisterForm', () => {
     await user.click(screen.getByRole('button', { name: /sign up/i }));
     await user.click(
       screen.getByRole('checkbox', {
-        name: /agree to the terms of service/i,
-      }),
-    );
-    await user.click(
-      screen.getByRole('checkbox', {
-        name: /acknowledge the privacy policy/i,
-      }),
-    );
-    await user.click(
-      screen.getByRole('checkbox', {
-        name: /I consent to HeartLog storing/i,
+        name: /agree to the terms of service and acknowledge the privacy policy/i,
       }),
     );
     await user.click(screen.getByRole('button', { name: /agree and create account/i }));
@@ -55,10 +45,6 @@ describe('RegisterForm', () => {
           release: 'legal-draft-1',
           terms: expect.objectContaining({ accepted: true }),
           privacy: expect.objectContaining({ accepted: true }),
-          savedEntries: expect.objectContaining({
-            id: 'saved-entries-sensitive-data',
-            accepted: true,
-          }),
         }),
       },
     ]);
@@ -89,17 +75,7 @@ describe('RegisterForm', () => {
     await user.click(screen.getByRole('button', { name: /sign up/i }));
     await user.click(
       screen.getByRole('checkbox', {
-        name: /agree to the terms of service/i,
-      }),
-    );
-    await user.click(
-      screen.getByRole('checkbox', {
-        name: /acknowledge the privacy policy/i,
-      }),
-    );
-    await user.click(
-      screen.getByRole('checkbox', {
-        name: /I consent to HeartLog storing/i,
+        name: /agree to the terms of service and acknowledge the privacy policy/i,
       }),
     );
     await user.click(screen.getByRole('button', { name: /agree and create account/i }));

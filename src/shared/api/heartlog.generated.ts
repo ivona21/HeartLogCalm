@@ -210,7 +210,7 @@ export interface LegalAcceptances {
   release: string;
   terms: LegalAcceptance;
   privacy: LegalAcceptance;
-  savedEntries: SavedEntriesLegalAcceptance;
+  savedEntries?: SavedEntriesLegalAcceptance;
 }
 
 export interface DeleteAccountRequestDto {
