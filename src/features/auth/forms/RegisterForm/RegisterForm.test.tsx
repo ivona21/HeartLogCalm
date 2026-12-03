@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { renderWithProviders, screen, userEvent } from '@/test/render';
 import { ApiErrorCode } from '@/shared/api/heartlog.generated';
 import { server } from '@/test/msw/server';
+import { legalRelease } from '@/lib/legal';
 import { RegisterForm } from './RegisterForm';
 
 describe('RegisterForm', () => {
@@ -41,10 +42,13 @@ describe('RegisterForm', () => {
       {
         email: 'new-user@example.com',
         password: 'Aa1!aaaa',
-        legalAcceptances: expect.objectContaining({
-          release: 'legal-draft-1',
-          terms: expect.objectContaining({ accepted: true }),
-          privacy: expect.objectContaining({ accepted: true }),
+        agreements: expect.objectContaining({
+          termsAccepted: true,
+          privacyPolicyAcknowledged: true,
+          termsVersion: legalRelease.items.terms.version,
+          privacyPolicyVersion: legalRelease.items.privacy.version,
+          termsHash: legalRelease.items.terms.sha256,
+          privacyPolicyHash: legalRelease.items.privacy.sha256,
         }),
       },
     ]);
