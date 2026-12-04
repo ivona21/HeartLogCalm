@@ -223,6 +223,7 @@ export class ApiClient {
     }
 
     try {
+      console.log('VITE_API_URL request:', `${this.baseURL}${endpoint}`);
       response = await fetch(`${this.baseURL}${endpoint}`, requestOptions);
     } catch (error) {
       // Preserve caller cancellations; only the internal timeout is translated.
