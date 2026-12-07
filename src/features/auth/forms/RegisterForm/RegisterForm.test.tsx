@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { renderWithProviders, screen, userEvent } from '@/test/render';
 import { ApiErrorCode } from '@/shared/api/heartlog.generated';
 import { server } from '@/test/msw/server';
+import { legalRelease } from '@/lib/legal';
 import { RegisterForm } from './RegisterForm';
 
 describe('RegisterForm', () => {
@@ -11,7 +12,7 @@ describe('RegisterForm', () => {
     const submittedRequests: unknown[] = [];
 
     server.use(
-      http.post('http://localhost/api/auth/register', async ({ request }) => {
+      http.post(/\/api\/auth\/register$/, async ({ request }) => {
         submittedRequests.push(await request.json());
 
         return HttpResponse.json({
@@ -30,12 +31,7 @@ describe('RegisterForm', () => {
     await user.click(screen.getByRole('button', { name: /sign up/i }));
     await user.click(
       screen.getByRole('checkbox', {
-        name: /agree to the terms of service/i,
-      }),
-    );
-    await user.click(
-      screen.getByRole('checkbox', {
-        name: /explicitly consent to heartlog processing/i,
+        name: /agree to the terms of service and acknowledge the privacy policy/i,
       }),
     );
     await user.click(screen.getByRole('button', { name: /agree and create account/i }));
@@ -46,6 +42,14 @@ describe('RegisterForm', () => {
       {
         email: 'new-user@example.com',
         password: 'Aa1!aaaa',
+        agreements: expect.objectContaining({
+          termsAccepted: true,
+          privacyPolicyAcknowledged: true,
+          termsVersion: legalRelease.items.terms.version,
+          privacyPolicyVersion: legalRelease.items.privacy.version,
+          termsHash: legalRelease.items.terms.sha256,
+          privacyPolicyHash: legalRelease.items.privacy.sha256,
+        }),
       },
     ]);
   });
@@ -54,7 +58,7 @@ describe('RegisterForm', () => {
     const user = userEvent.setup();
 
     server.use(
-      http.post('http://localhost/api/auth/register', () => {
+      http.post(/\/api\/auth\/register$/, () => {
         return HttpResponse.json(
           {
             code: ApiErrorCode.emailAlreadyExists,
@@ -75,12 +79,7 @@ describe('RegisterForm', () => {
     await user.click(screen.getByRole('button', { name: /sign up/i }));
     await user.click(
       screen.getByRole('checkbox', {
-        name: /agree to the terms of service/i,
-      }),
-    );
-    await user.click(
-      screen.getByRole('checkbox', {
-        name: /explicitly consent to heartlog processing/i,
+        name: /agree to the terms of service and acknowledge the privacy policy/i,
       }),
     );
     await user.click(screen.getByRole('button', { name: /agree and create account/i }));

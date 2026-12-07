@@ -26,12 +26,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog.tsx';
 import { AppLink } from '@/components/ui/app-link.tsx';
+import { legalRelease } from '@/lib/legal.ts';
 
 export function RegisterForm() {
   const { register, isRegistering, registerError } = useAuth();
   const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
   const [pendingRegistration, setPendingRegistration] = useState<RegisterInput | null>(null);
-  const [agreesToTerms, setAgreesToTerms] = useState(false);
+  const [agreesToTermsAndPrivacy, setAgreesToTermsAndPrivacy] = useState(false);
   const patienceMessage = useDelayedPendingMessage(
     isRegistering,
     'This is taking a little longer than usual. Thank you for your patience.',
@@ -58,47 +59,62 @@ export function RegisterForm() {
   const registerAccount = (data: RegisterInput) => {
     form.clearErrors(['email', 'password', 'confirmPassword']);
 
-    register(data, {
-      onSuccess: () => handleRegisterSuccess(data.email),
-      onError: (error: unknown) => {
-        if (
-          applyApiValidationErrors(error, form.setError, {
-            fieldMap: {
-              email: 'email',
-              password: 'password',
-              confirmPassword: 'confirmPassword',
-            },
-          })
-        ) {
-          return;
-        }
-
-        const apiError = normalizeApiError(error);
-
-        if (apiError.code === ApiErrorCode.emailAlreadyExists) {
-          form.setError('email', {
-            type: 'manual',
-            message: apiError.message || 'An account with this email already exists.',
-          });
-        }
+    const terms = legalRelease.items.terms;
+    const privacy = legalRelease.items.privacy;
+    register(
+      {
+        data,
+        agreements: {
+          termsAccepted: true,
+          privacyPolicyAcknowledged: true,
+          termsVersion: terms.version,
+          privacyPolicyVersion: privacy.version,
+          termsHash: terms.sha256,
+          privacyPolicyHash: privacy.sha256,
+        },
       },
-    });
+      {
+        onSuccess: () => handleRegisterSuccess(data.email),
+        onError: (error: unknown) => {
+          if (
+            applyApiValidationErrors(error, form.setError, {
+              fieldMap: {
+                email: 'email',
+                password: 'password',
+                confirmPassword: 'confirmPassword',
+              },
+            })
+          ) {
+            return;
+          }
+
+          const apiError = normalizeApiError(error);
+
+          if (apiError.code === ApiErrorCode.emailAlreadyExists) {
+            form.setError('email', {
+              type: 'manual',
+              message: apiError.message || 'An account with this email already exists.',
+            });
+          }
+        },
+      },
+    );
   };
 
   const onSubmit = (data: RegisterInput) => {
     setPendingRegistration(data);
-    setAgreesToTerms(false);
+    setAgreesToTermsAndPrivacy(false);
   };
 
   const handleConsentChange = (open: boolean) => {
     if (!open) {
       setPendingRegistration(null);
-      setAgreesToTerms(false);
+      setAgreesToTermsAndPrivacy(false);
     }
   };
 
   const handleConfirmRegistration = () => {
-    if (!pendingRegistration || !agreesToTerms) return;
+    if (!pendingRegistration || !agreesToTermsAndPrivacy) return;
 
     const data = pendingRegistration;
     setPendingRegistration(null);
@@ -122,13 +138,13 @@ export function RegisterForm() {
           <div className="space-y-5 text-sm leading-relaxed">
             <div className="flex items-start gap-3">
               <Checkbox
-                id="register-terms-consent"
-                checked={agreesToTerms}
-                onCheckedChange={(checked) => setAgreesToTerms(checked === true)}
+                id="register-terms-and-privacy"
+                checked={agreesToTermsAndPrivacy}
+                onCheckedChange={(checked) => setAgreesToTermsAndPrivacy(checked === true)}
                 aria-label="I agree to the Terms of Service and acknowledge the Privacy Policy"
                 className="mt-1"
               />
-              <label htmlFor="register-terms-consent">
+              <label htmlFor="register-terms-and-privacy">
                 I agree to the{' '}
                 <AppLink to="/terms" target="_blank" rel="noreferrer">
                   Terms of Service
@@ -146,7 +162,7 @@ export function RegisterForm() {
             <Button
               type="button"
               onClick={handleConfirmRegistration}
-              disabled={!agreesToTerms || isRegistering}
+              disabled={!agreesToTermsAndPrivacy || isRegistering}
               className="w-full sm:w-auto"
             >
               {isRegistering ? 'Creating your account...' : 'Agree and create account'}

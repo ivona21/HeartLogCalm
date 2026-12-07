@@ -5,6 +5,17 @@
  * OpenAPI spec version: v1
  */
 import { heartlogFetch } from './heartlog-mutator.ts';
+export interface AgreementSubmissionItem {
+  key?: string;
+  version?: string;
+  contentHash?: string;
+}
+
+export interface AgreementSubmission {
+  submissionId?: string;
+  items?: AgreementSubmissionItem[];
+}
+
 export type ApiErrorCode = (typeof ApiErrorCode)[keyof typeof ApiErrorCode];
 
 export const ApiErrorCode = {
@@ -65,6 +76,19 @@ export interface CreateEmotionEntryRequest {
   comment?: string | null;
   /** @nullable */
   occurredAt?: string | null;
+}
+
+export interface CurrentLegalRequirement {
+  key?: string;
+  version?: string;
+  sha256?: string;
+  url?: string;
+  statement?: string;
+}
+
+export interface DeleteAccountRequestDto {
+  /** @minLength 1 */
+  currentPassword: string;
 }
 
 export interface EmotionEntriesSummaryResponse {
@@ -140,22 +164,58 @@ export interface ForgotPasswordRequestDto {
   email: string;
 }
 
-export interface ItemDto {
-  name?: string;
-  id?: number;
+export interface JournalConsentStatement {
+  consentId?: string;
+  consentVersion?: string;
+  contentHash?: string;
+  checkboxLabel?: string;
+  statement?: string;
+  explanation?: string;
+  withdrawal?: string;
 }
 
-export interface ItemDtoApiResponse {
-  success?: boolean;
-  message?: string;
-  data?: ItemDto;
+export interface JournalConsentStatusDto {
+  status?: string;
 }
 
-export interface ItemDtoIEnumerableApiResponse {
-  success?: boolean;
-  message?: string;
+export interface JournalConsentSubmission {
+  submissionId?: string;
+  journalProcessingConsent?: boolean;
   /** @nullable */
-  data?: ItemDto[] | null;
+  statement?: string | null;
+  /** @nullable */
+  consentId?: string | null;
+  /** @nullable */
+  consentVersion?: string | null;
+  /** @nullable */
+  contentHash?: string | null;
+}
+
+export interface LegalConflictResponse {
+  code?: string;
+}
+
+export interface ProblemDetails {
+  /** @nullable */
+  type?: string | null;
+  /** @nullable */
+  title?: string | null;
+  /** @nullable */
+  status?: number | null;
+  /** @nullable */
+  detail?: string | null;
+  /** @nullable */
+  instance?: string | null;
+  [key: string]: unknown;
+}
+
+export interface RegistrationAgreements {
+  termsAccepted?: boolean;
+  privacyPolicyAcknowledged?: boolean;
+  termsVersion?: string;
+  privacyPolicyVersion?: string;
+  termsHash?: string;
+  privacyPolicyHash?: string;
 }
 
 export interface ResendConfirmationRequestDto {
@@ -180,6 +240,7 @@ export interface UserMeResponseDto {
   /** @nullable */
   username?: string | null;
   email?: string;
+  journalConsent?: JournalConsentStatusDto;
 }
 
 export interface UserMeResponseDtoApiResponse {
@@ -193,11 +254,7 @@ export interface UserRegisterDto {
   email: string;
   /** @minLength 1 */
   password: string;
-}
-
-export interface DeleteAccountRequestDto {
-  /** @minLength 1 */
-  currentPassword: string;
+  agreements: RegistrationAgreements;
 }
 
 export type AuthConfirmEmailParams = {
@@ -212,6 +269,75 @@ export type AuthConfirmPasswordResetParams = {
 
 export type EmotionsGetTreeParams = {
   locale?: string;
+};
+
+export const getAgreementsGetRequirementsUrl = () => {
+  return `/api/agreements/requirements`;
+};
+
+export const agreementsGetRequirements = async (
+  options?: RequestInit,
+): Promise<CurrentLegalRequirement[]> => {
+  return heartlogFetch<CurrentLegalRequirement[]>(getAgreementsGetRequirementsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getAgreementsGetJournalConsentStatementUrl = () => {
+  return `/api/agreements/journal-consent/statement`;
+};
+
+export const agreementsGetJournalConsentStatement = async (
+  options?: RequestInit,
+): Promise<JournalConsentStatement> => {
+  return heartlogFetch<JournalConsentStatement>(getAgreementsGetJournalConsentStatementUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getAgreementsGrantJournalConsentUrl = () => {
+  return `/api/agreements/journal-consent`;
+};
+
+export const agreementsGrantJournalConsent = async (
+  journalConsentSubmission?: JournalConsentSubmission,
+  options?: RequestInit,
+): Promise<void> => {
+  return heartlogFetch<void>(getAgreementsGrantJournalConsentUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(journalConsentSubmission),
+  });
+};
+
+export const getAgreementsGetMineUrl = () => {
+  return `/api/agreements/me`;
+};
+
+export const agreementsGetMine = async (options?: RequestInit): Promise<void> => {
+  return heartlogFetch<void>(getAgreementsGetMineUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getAgreementsSubmitUrl = () => {
+  return `/api/agreements/me`;
+};
+
+export const agreementsSubmit = async (
+  agreementSubmission?: AgreementSubmission,
+  options?: RequestInit,
+): Promise<unknown> => {
+  return heartlogFetch<unknown>(getAgreementsSubmitUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(agreementSubmission),
+  });
 };
 
 export const getAuthRegisterUrl = () => {
@@ -423,19 +549,6 @@ export const authLogout = async (options?: RequestInit): Promise<ApiResponse> =>
   });
 };
 
-export const getAuthGetCurrentUserUrl = () => {
-  return `/api/auth/me`;
-};
-
-export const authGetCurrentUser = async (
-  options?: RequestInit,
-): Promise<UserMeResponseDtoApiResponse> => {
-  return heartlogFetch<UserMeResponseDtoApiResponse>(getAuthGetCurrentUserUrl(), {
-    ...options,
-    method: 'GET',
-  });
-};
-
 export const getAuthDeleteCurrentUserUrl = () => {
   return `/api/auth/me`;
 };
@@ -452,6 +565,19 @@ export const authDeleteCurrentUser = async (
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
     body: JSON.stringify(deleteAccountRequestDto),
+  });
+};
+
+export const getAuthGetCurrentUserUrl = () => {
+  return `/api/auth/me`;
+};
+
+export const authGetCurrentUser = async (
+  options?: RequestInit,
+): Promise<UserMeResponseDtoApiResponse> => {
+  return heartlogFetch<UserMeResponseDtoApiResponse>(getAuthGetCurrentUserUrl(), {
+    ...options,
+    method: 'GET',
   });
 };
 
@@ -481,6 +607,37 @@ export const emotionEntriesCreate = async (
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
     body: JSON.stringify(createEmotionEntryRequest),
+  });
+};
+
+export const getEmotionEntriesUpdateUrl = (entryId: string) => {
+  return `/api/emotion-entries/${entryId}`;
+};
+
+export const emotionEntriesUpdate = async (
+  entryId: string,
+  createEmotionEntryRequest?: CreateEmotionEntryRequest,
+  options?: RequestInit,
+): Promise<EmotionEntryResponseApiResponse> => {
+  return heartlogFetch<EmotionEntryResponseApiResponse>(getEmotionEntriesUpdateUrl(entryId), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createEmotionEntryRequest),
+  });
+};
+
+export const getEmotionEntriesDeleteUrl = (entryId: string) => {
+  return `/api/emotion-entries/${entryId}`;
+};
+
+export const emotionEntriesDelete = async (
+  entryId: string,
+  options?: RequestInit,
+): Promise<void> => {
+  return heartlogFetch<void>(getEmotionEntriesDeleteUrl(entryId), {
+    ...options,
+    method: 'DELETE',
   });
 };
 
@@ -518,48 +675,5 @@ export const emotionsGetTree = async (
   return heartlogFetch<EmotionTreeNodeDtoIEnumerableApiResponse>(getEmotionsGetTreeUrl(params), {
     ...options,
     method: 'GET',
-  });
-};
-
-export const getItemsGetAllUrl = () => {
-  return `/api/Items`;
-};
-
-export const itemsGetAll = async (
-  options?: RequestInit,
-): Promise<ItemDtoIEnumerableApiResponse> => {
-  return heartlogFetch<ItemDtoIEnumerableApiResponse>(getItemsGetAllUrl(), {
-    ...options,
-    method: 'GET',
-  });
-};
-
-export const getItemsSaveUrl = () => {
-  return `/api/Items`;
-};
-
-export const itemsSave = async (
-  itemDto?: ItemDto,
-  options?: RequestInit,
-): Promise<ItemDtoApiResponse> => {
-  return heartlogFetch<ItemDtoApiResponse>(getItemsSaveUrl(), {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(itemDto),
-  });
-};
-
-export const getEmotionEntriesDeleteUrl = (entryId: string) => {
-  return `/api/emotion-entries/${entryId}`;
-};
-
-export const emotionEntriesDelete = async (
-  entryId: string,
-  options?: RequestInit,
-): Promise<void> => {
-  return heartlogFetch<void>(getEmotionEntriesDeleteUrl(entryId), {
-    ...options,
-    method: 'DELETE',
   });
 };
