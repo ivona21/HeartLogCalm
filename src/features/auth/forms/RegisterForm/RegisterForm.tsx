@@ -64,10 +64,13 @@ export function RegisterForm() {
     register(
       {
         data,
-        legalAcceptances: {
-          release: legalRelease.release,
-          terms: { version: terms.version, sha256: terms.sha256, accepted: true },
-          privacy: { version: privacy.version, sha256: privacy.sha256, accepted: true },
+        agreements: {
+          termsAccepted: true,
+          privacyPolicyAcknowledged: true,
+          termsVersion: terms.version,
+          privacyPolicyVersion: privacy.version,
+          termsHash: terms.sha256,
+          privacyPolicyHash: privacy.sha256,
         },
       },
       {

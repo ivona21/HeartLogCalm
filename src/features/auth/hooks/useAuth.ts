@@ -12,7 +12,7 @@ import { AUTH_LOGOUT_EVENT } from '@/lib/api-client.ts';
 import { toast } from '@/shared/hooks/use-toast.ts';
 import type { LoginInput } from '@/features/auth/forms/LoginForm/schema.ts';
 import type { RegisterInput } from '@/features/auth/forms/RegisterForm/schema.ts';
-import type { LegalAcceptances } from '@/shared/api/heartlog.generated.ts';
+import type { RegistrationAgreements } from '@/shared/api/heartlog.generated.ts';
 import {
   clearLegacyGuestEmotionSelectionStorage,
   clearPendingAuthEmotionSelection,
@@ -80,12 +80,12 @@ export function useAuth() {
   const registerMutation = useMutation({
     mutationFn: async ({
       data,
-      legalAcceptances,
+      agreements,
     }: {
       data: RegisterInput;
-      legalAcceptances: LegalAcceptances;
+      agreements: RegistrationAgreements;
     }) => {
-      await registerApi(data, legalAcceptances);
+      await registerApi(data, agreements);
     },
   });
 
