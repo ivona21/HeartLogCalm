@@ -16,10 +16,23 @@ import { ApiErrorCode } from '@/shared/api/heartlog.generated.ts';
 import { normalizeApiError } from '@/shared/api/api-errors.ts';
 import { applyApiValidationErrors } from '@/shared/forms/apply-api-validation-errors.ts';
 import { useDelayedPendingMessage } from '@/shared/hooks/use-delayed-pending-message.ts';
+import { Checkbox } from '@/components/ui/checkbox.tsx';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog.tsx';
+import { AppLink } from '@/components/ui/app-link.tsx';
+import { legalRelease } from '@/lib/legal.ts';
 
 export function RegisterForm() {
   const { register, isRegistering, registerError } = useAuth();
   const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
+  const [pendingRegistration, setPendingRegistration] = useState<RegisterInput | null>(null);
+  const [agreesToTermsAndPrivacy, setAgreesToTermsAndPrivacy] = useState(false);
   const patienceMessage = useDelayedPendingMessage(
     isRegistering,
     'This is taking a little longer than usual. Thank you for your patience.',
@@ -43,34 +56,69 @@ export function RegisterForm() {
     });
   };
 
-  const onSubmit = (data: RegisterInput) => {
+  const registerAccount = (data: RegisterInput) => {
     form.clearErrors(['email', 'password', 'confirmPassword']);
 
-    register(data, {
-      onSuccess: () => handleRegisterSuccess(data.email),
-      onError: (error: unknown) => {
-        if (
-          applyApiValidationErrors(error, form.setError, {
-            fieldMap: {
-              email: 'email',
-              password: 'password',
-              confirmPassword: 'confirmPassword',
-            },
-          })
-        ) {
-          return;
-        }
-
-        const apiError = normalizeApiError(error);
-
-        if (apiError.code === ApiErrorCode.emailAlreadyExists) {
-          form.setError('email', {
-            type: 'manual',
-            message: apiError.message || 'An account with this email already exists.',
-          });
-        }
+    const terms = legalRelease.items.terms;
+    const privacy = legalRelease.items.privacy;
+    register(
+      {
+        data,
+        agreements: {
+          termsAccepted: true,
+          privacyPolicyAcknowledged: true,
+          termsVersion: terms.version,
+          privacyPolicyVersion: privacy.version,
+          termsHash: terms.sha256,
+          privacyPolicyHash: privacy.sha256,
+        },
       },
-    });
+      {
+        onSuccess: () => handleRegisterSuccess(data.email),
+        onError: (error: unknown) => {
+          if (
+            applyApiValidationErrors(error, form.setError, {
+              fieldMap: {
+                email: 'email',
+                password: 'password',
+                confirmPassword: 'confirmPassword',
+              },
+            })
+          ) {
+            return;
+          }
+
+          const apiError = normalizeApiError(error);
+
+          if (apiError.code === ApiErrorCode.emailAlreadyExists) {
+            form.setError('email', {
+              type: 'manual',
+              message: apiError.message || 'An account with this email already exists.',
+            });
+          }
+        },
+      },
+    );
+  };
+
+  const onSubmit = (data: RegisterInput) => {
+    setPendingRegistration(data);
+    setAgreesToTermsAndPrivacy(false);
+  };
+
+  const handleConsentChange = (open: boolean) => {
+    if (!open) {
+      setPendingRegistration(null);
+      setAgreesToTermsAndPrivacy(false);
+    }
+  };
+
+  const handleConfirmRegistration = () => {
+    if (!pendingRegistration || !agreesToTermsAndPrivacy) return;
+
+    const data = pendingRegistration;
+    setPendingRegistration(null);
+    registerAccount(data);
   };
 
   const normalizedRegisterError = normalizeApiError(registerError);
@@ -81,6 +129,47 @@ export function RegisterForm() {
 
   return (
     <>
+      <Dialog open={pendingRegistration !== null} onOpenChange={handleConsentChange}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Before you continue</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-5 text-sm leading-relaxed">
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="register-terms-and-privacy"
+                checked={agreesToTermsAndPrivacy}
+                onCheckedChange={(checked) => setAgreesToTermsAndPrivacy(checked === true)}
+                aria-label="I agree to the Terms of Service and acknowledge the Privacy Policy"
+                className="mt-1"
+              />
+              <label htmlFor="register-terms-and-privacy">
+                I agree to the{' '}
+                <AppLink to="/terms" target="_blank" rel="noreferrer">
+                  Terms of Service
+                </AppLink>{' '}
+                and acknowledge the{' '}
+                <AppLink to="/privacy-policy" target="_blank" rel="noreferrer">
+                  Privacy Policy
+                </AppLink>
+                .
+              </label>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              onClick={handleConfirmRegistration}
+              disabled={!agreesToTermsAndPrivacy || isRegistering}
+              className="w-full sm:w-auto"
+            >
+              {isRegistering ? 'Creating your account...' : 'Agree and create account'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div className="text-center mb-6">
         <h2 className="text-2xl font-semibold text-foreground mb-2">Create Your Account</h2>
         <p className="text-sm text-muted-foreground">
