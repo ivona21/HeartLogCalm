@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBlocker } from 'react-router-dom';
 import { arc } from 'd3-shape';
 import { DEFAULT_WHEEL_DISPLAY_MODE, type WheelDisplayMode } from '@/config/defaults.ts';
 import { computeWheelLayout } from '@/features/emotion-wheel/utils/compute-wheel-layout.ts';
@@ -41,6 +42,10 @@ import {
   grantJournalConsent,
 } from '@/features/auth/api/journal-consent.api.ts';
 import type { JournalConsentStatement } from '@/shared/api/heartlog.generated.ts';
+import {
+  ALLOW_UNSAVED_ENTRY_NAVIGATION_EVENT,
+  EMOTION_ENTRY_DIRTY_EVENT,
+} from '@/features/emotion-wheel/unsaved-entry-events.ts';
 import { toast } from '@/shared/hooks/use-toast.ts';
 import { AUTH_LOGOUT_EVENT } from '@/lib/api-client.ts';
 import { isUnauthorizedError } from '@/features/auth/utils/auth-errors.ts';
@@ -115,6 +120,9 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
   const isDarkTheme = useIsDarkTheme();
   const emotionEntrySummaryQuery = useEmotionEntrySummary(isAuthenticated, user?.email);
   const createEmotionEntryMutation = useCreateEmotionEntry();
+  const hasUnsavedEntry = isAuthenticated && (selected.size > 0 || draftComment.trim().length > 0);
+  const allowUnsavedNavigationRef = useRef(false);
+  const navigationBlocker = useBlocker(() => hasUnsavedEntry && !allowUnsavedNavigationRef.current);
   const wasAuthenticatedRef = useRef(isAuthenticated);
   const authPromptShownRef = useRef(false);
   const skipGuestWriteUntilClearedRef = useRef(false);
@@ -175,6 +183,27 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
   });
 
   useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent(EMOTION_ENTRY_DIRTY_EVENT, { detail: { hasUnsavedEntry } }),
+    );
+
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent(EMOTION_ENTRY_DIRTY_EVENT, { detail: { hasUnsavedEntry: false } }),
+      );
+    };
+  }, [hasUnsavedEntry]);
+
+  useEffect(() => {
+    const allowNavigation = () => {
+      allowUnsavedNavigationRef.current = true;
+    };
+
+    window.addEventListener(ALLOW_UNSAVED_ENTRY_NAVIGATION_EVENT, allowNavigation);
+    return () => window.removeEventListener(ALLOW_UNSAVED_ENTRY_NAVIGATION_EVENT, allowNavigation);
+  }, []);
+
+  useEffect(() => {
     clearLegacyGuestEmotionSelectionStorage();
     try {
       window.sessionStorage.removeItem('guest-emotion-selection');
@@ -182,6 +211,32 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
       // Storage may be unavailable in privacy-restricted browser contexts.
     }
   }, []);
+
+  useEffect(() => {
+    if (!hasUnsavedEntry) return;
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedEntry]);
+
+  useEffect(() => {
+    if (navigationBlocker.state !== 'blocked') return;
+
+    const shouldLeave = window.confirm(
+      'You have an unsaved entry. If you leave this page, your selected emotions and text will be lost. Leave anyway?',
+    );
+
+    if (shouldLeave) {
+      navigationBlocker.proceed();
+    } else {
+      navigationBlocker.reset();
+    }
+  }, [navigationBlocker]);
 
   useEffect(() => {
     if (wasAuthenticatedRef.current && !isAuthenticated) {

@@ -1,5 +1,10 @@
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('react-router-dom', async () => ({
+  ...(await vi.importActual<typeof import('react-router-dom')>('react-router-dom')),
+  useBlocker: () => ({ state: 'unblocked' }),
+}));
 import { useAuthStore } from '@/features/auth/stores/authStore';
 import { renderWithProviders, screen, userEvent, waitFor } from '@/test/render';
 import { server } from '@/test/msw/server';
