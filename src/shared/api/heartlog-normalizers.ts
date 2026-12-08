@@ -1,5 +1,5 @@
 import type { AuthSession } from '@/features/auth/types/auth-session.ts';
-import type { User } from '@/features/auth/types/user.ts';
+import type { JournalConsentStatus, User } from '@/features/auth/types/user.ts';
 import type {
   BackendCoreEmotion,
   BackendSecondaryEmotion,
@@ -29,7 +29,11 @@ export function assertApiSuccess(response: { success?: boolean; message?: string
   }
 }
 
-export function unwrapApiData<T>(response: { success?: boolean; message?: string; data?: T | null }) {
+export function unwrapApiData<T>(response: {
+  success?: boolean;
+  message?: string;
+  data?: T | null;
+}) {
   assertApiSuccess(response);
 
   if (response.data === null || response.data === undefined) {
@@ -39,9 +43,7 @@ export function unwrapApiData<T>(response: { success?: boolean; message?: string
   return response.data;
 }
 
-export function toAuthSession(
-  response: AuthSessionResponseDtoApiResponse,
-): AuthSession {
+export function toAuthSession(response: AuthSessionResponseDtoApiResponse): AuthSession {
   const data = unwrapApiData(response);
 
   return {
@@ -52,10 +54,21 @@ export function toAuthSession(
 }
 
 export function mapUserDto(data: UserMeResponseDto): User {
+  const backendStatus = data.journalConsent?.status?.trim().toLowerCase();
+  const journalConsent: JournalConsentStatus =
+    backendStatus === 'granted' || backendStatus === 'accepted'
+      ? 'granted'
+      : backendStatus === 'withdrawn'
+        ? 'withdrawn'
+        : backendStatus === 'notgranted' || backendStatus === 'not_granted'
+          ? 'notGranted'
+          : 'unknown';
+
   return {
     id: data.id ?? undefined,
     username: data.username ?? undefined,
     email: requireValue(data.email, 'email'),
+    journalConsent,
   };
 }
 
