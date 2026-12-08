@@ -375,13 +375,25 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
     if (!consentStatement || !user) return;
     setConsentSubmitting(true);
     setConsentError(null);
+
     try {
       await grantJournalConsent(consentStatement);
-      useAuthStore.setState({ user: { ...user, journalConsent: 'granted' } });
-      setConsentModalOpen(false);
-      await handleSaveEmotionEntry(draftComment, true);
     } catch {
       setConsentError('Unable to save your consent. Please try again.');
+      setConsentSubmitting(false);
+      return;
+    }
+
+    useAuthStore.setState({ user: { ...user, journalConsent: 'granted' } });
+    setConsentModalOpen(false);
+
+    try {
+      await handleSaveEmotionEntry(draftComment, true);
+    } catch {
+      toast({
+        variant: 'destructive',
+        description: 'Your consent was saved, but we could not save the entry. Please try again.',
+      });
     } finally {
       setConsentSubmitting(false);
     }
