@@ -17,14 +17,7 @@ import { normalizeApiError } from '@/shared/api/api-errors.ts';
 import { applyApiValidationErrors } from '@/shared/forms/apply-api-validation-errors.ts';
 import { useDelayedPendingMessage } from '@/shared/hooks/use-delayed-pending-message.ts';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog.tsx';
+import { AgreementModal } from '@/features/auth/components/AgreementModal.tsx';
 import { AppLink } from '@/components/ui/app-link.tsx';
 import { legalRelease } from '@/lib/legal.ts';
 
@@ -129,47 +122,44 @@ export function RegisterForm() {
 
   return (
     <>
-      <Dialog open={pendingRegistration !== null} onOpenChange={handleConsentChange}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Before you continue</DialogTitle>
-          </DialogHeader>
-
-          <div className="space-y-5 text-sm leading-relaxed">
-            <div className="flex items-start gap-3">
-              <Checkbox
-                id="register-terms-and-privacy"
-                checked={agreesToTermsAndPrivacy}
-                onCheckedChange={(checked) => setAgreesToTermsAndPrivacy(checked === true)}
-                aria-label="I agree to the Terms of Service and acknowledge the Privacy Policy"
-                className="mt-1"
-              />
-              <label htmlFor="register-terms-and-privacy">
-                I agree to the{' '}
-                <AppLink to="/terms" target="_blank" rel="noreferrer">
-                  Terms of Service
-                </AppLink>{' '}
-                and acknowledge the{' '}
-                <AppLink to="/privacy-policy" target="_blank" rel="noreferrer">
-                  Privacy Policy
-                </AppLink>
-                .
-              </label>
-            </div>
+      <AgreementModal
+        open={pendingRegistration !== null}
+        onOpenChange={handleConsentChange}
+        title="Before you continue"
+        footer={
+          <Button
+            type="button"
+            onClick={handleConfirmRegistration}
+            disabled={!agreesToTermsAndPrivacy || isRegistering}
+            className="w-full sm:w-auto"
+          >
+            {isRegistering ? 'Creating your account...' : 'Agree and create account'}
+          </Button>
+        }
+      >
+        <div className="space-y-5 text-sm leading-relaxed">
+          <div className="flex items-start gap-3">
+            <Checkbox
+              id="register-terms-and-privacy"
+              checked={agreesToTermsAndPrivacy}
+              onCheckedChange={(checked) => setAgreesToTermsAndPrivacy(checked === true)}
+              aria-label="I agree to the Terms of Service and acknowledge the Privacy Policy"
+              className="mt-1"
+            />
+            <label htmlFor="register-terms-and-privacy">
+              I agree to the{' '}
+              <AppLink to="/terms" target="_blank" rel="noreferrer">
+                Terms of Service
+              </AppLink>{' '}
+              and acknowledge the{' '}
+              <AppLink to="/privacy-policy" target="_blank" rel="noreferrer">
+                Privacy Policy
+              </AppLink>
+              .
+            </label>
           </div>
-
-          <DialogFooter>
-            <Button
-              type="button"
-              onClick={handleConfirmRegistration}
-              disabled={!agreesToTermsAndPrivacy || isRegistering}
-              className="w-full sm:w-auto"
-            >
-              {isRegistering ? 'Creating your account...' : 'Agree and create account'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        </div>
+      </AgreementModal>
       <div className="text-center mb-6">
         <h2 className="text-2xl font-semibold text-foreground mb-2">Create Your Account</h2>
         <p className="text-sm text-muted-foreground">
