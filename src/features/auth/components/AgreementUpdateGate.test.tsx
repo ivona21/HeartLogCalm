@@ -58,7 +58,7 @@ describe('agreement update gate', () => {
       'href',
       documents[0].url,
     );
-    const button = screen.getByRole('button', { name: 'Accept and continue' });
+    const button = screen.getByRole('button', { name: 'Continue', exact: true });
     expect(button).toBeDisabled();
     expect(screen.getAllByRole('checkbox')).toHaveLength(1);
     await user.click(
@@ -92,7 +92,7 @@ describe('agreement update gate', () => {
     const checkbox = await screen.findByRole('checkbox');
     expect(screen.getAllByRole('checkbox')).toHaveLength(1);
     await user.click(checkbox);
-    await user.click(screen.getByRole('button', { name: 'Accept and continue' }));
+    await user.click(screen.getByRole('button', { name: 'Continue', exact: true }));
     await screen.findByRole('alert');
     expect(checkbox).toBeChecked();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
