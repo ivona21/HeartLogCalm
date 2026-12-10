@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBlocker } from 'react-router-dom';
 import { arc } from 'd3-shape';
 import { DEFAULT_WHEEL_DISPLAY_MODE, type WheelDisplayMode } from '@/config/defaults.ts';
 import { computeWheelLayout } from '@/features/emotion-wheel/utils/compute-wheel-layout.ts';
@@ -30,10 +31,21 @@ import {
 } from '@/features/emotion-wheel/helpers/helpers.ts';
 import { useIsDarkTheme } from '@/shared/hooks/use-theme-mode.ts';
 import { useAuth } from '@/features/auth';
+import { useAuthStore } from '@/features/auth/stores/authStore.ts';
 import { AuthPromptModal } from '@/features/emotion-wheel/components/AuthPromptModal.tsx';
 import { useEmotions } from '@/features/emotion-wheel/hooks/useEmotions.ts';
 import { EmotionWheelCenter } from '@/features/emotion-wheel/components/EmotionWheelCenter.tsx';
 import { SaveEmotionModal } from '@/features/emotion-wheel/components/SaveEmotionModal.tsx';
+import { JournalConsentModal } from '@/features/emotion-wheel/components/JournalConsentModal.tsx';
+import {
+  getJournalConsentStatement,
+  grantJournalConsent,
+} from '@/features/auth/api/journal-consent.api.ts';
+import type { JournalConsentStatement } from '@/shared/api/heartlog.generated.ts';
+import {
+  ALLOW_UNSAVED_ENTRY_NAVIGATION_EVENT,
+  EMOTION_ENTRY_DIRTY_EVENT,
+} from '@/features/emotion-wheel/unsaved-entry-events.ts';
 import { toast } from '@/shared/hooks/use-toast.ts';
 import { AUTH_LOGOUT_EVENT } from '@/lib/api-client.ts';
 import { isUnauthorizedError } from '@/features/auth/utils/auth-errors.ts';
@@ -42,13 +54,8 @@ import { useGuestEmotionSelectionStore } from '@/features/emotion-wheel/stores/g
 import {
   clearLegacyGuestEmotionSelectionStorage,
   clearPendingAuthEmotionSelection,
-  consumePendingAuthEmotionSelection,
 } from '@/features/emotion-wheel/stores/pendingAuthEmotionSelectionStorage.ts';
-import {
-  clearAuthenticatedEntryDraft,
-  readAuthenticatedEntryDraft,
-  saveAuthenticatedEntryDraft,
-} from '@/features/emotion-wheel/stores/authenticatedEntryDraftStorage.ts';
+import { clearAuthenticatedEntryDraft } from '@/features/emotion-wheel/stores/authenticatedEntryDraftStorage.ts';
 
 interface WheelProps {
   mode?: WheelDisplayMode;
@@ -97,10 +104,14 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
     activeCoreId,
     activeSecondaryId,
     activeTertiaryId,
-    replaceSelection,
   } = useWheelMode(mode, onSelect, guestSelectionOrder);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [consentModalOpen, setConsentModalOpen] = useState(false);
+  const [consentStatement, setConsentStatement] = useState<JournalConsentStatement | null>(null);
+  const [consentLoading, setConsentLoading] = useState(false);
+  const [consentSubmitting, setConsentSubmitting] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
   const [draftComment, setDraftComment] = useState('');
   const [interactionCount, setInteractionCount] = useState(0);
   const { authStatus, isAuthenticated, user } = useAuth();
@@ -109,11 +120,12 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
   const isDarkTheme = useIsDarkTheme();
   const emotionEntrySummaryQuery = useEmotionEntrySummary(isAuthenticated, user?.email);
   const createEmotionEntryMutation = useCreateEmotionEntry();
+  const hasUnsavedEntry = isAuthenticated && (selected.size > 0 || draftComment.trim().length > 0);
+  const allowUnsavedNavigationRef = useRef(false);
+  const navigationBlocker = useBlocker(() => hasUnsavedEntry && !allowUnsavedNavigationRef.current);
   const wasAuthenticatedRef = useRef(isAuthenticated);
   const authPromptShownRef = useRef(false);
   const skipGuestWriteUntilClearedRef = useRef(false);
-  const initializedAuthenticatedDraftUserIdRef = useRef<string | null>(null);
-  const skipNextAuthenticatedDraftSyncRef = useRef(false);
 
   const { viewBox, touchHandlers } = useWheelGestures();
 
@@ -171,8 +183,60 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
   });
 
   useEffect(() => {
-    clearLegacyGuestEmotionSelectionStorage();
+    window.dispatchEvent(
+      new CustomEvent(EMOTION_ENTRY_DIRTY_EVENT, { detail: { hasUnsavedEntry } }),
+    );
+
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent(EMOTION_ENTRY_DIRTY_EVENT, { detail: { hasUnsavedEntry: false } }),
+      );
+    };
+  }, [hasUnsavedEntry]);
+
+  useEffect(() => {
+    const allowNavigation = () => {
+      allowUnsavedNavigationRef.current = true;
+    };
+
+    window.addEventListener(ALLOW_UNSAVED_ENTRY_NAVIGATION_EVENT, allowNavigation);
+    return () => window.removeEventListener(ALLOW_UNSAVED_ENTRY_NAVIGATION_EVENT, allowNavigation);
   }, []);
+
+  useEffect(() => {
+    clearLegacyGuestEmotionSelectionStorage();
+    try {
+      window.sessionStorage.removeItem('guest-emotion-selection');
+    } catch {
+      // Storage may be unavailable in privacy-restricted browser contexts.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hasUnsavedEntry) return;
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedEntry]);
+
+  useEffect(() => {
+    if (navigationBlocker.state !== 'blocked') return;
+
+    const shouldLeave = window.confirm(
+      'You have an unsaved entry. If you leave this page, your selected emotions and text will be lost. Leave anyway?',
+    );
+
+    if (shouldLeave) {
+      navigationBlocker.proceed();
+    } else {
+      navigationBlocker.reset();
+    }
+  }, [navigationBlocker]);
 
   useEffect(() => {
     if (wasAuthenticatedRef.current && !isAuthenticated) {
@@ -185,7 +249,6 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
       setSaveModalOpen(false);
       setAuthModalOpen(false);
       authPromptShownRef.current = false;
-      initializedAuthenticatedDraftUserIdRef.current = null;
     }
 
     wasAuthenticatedRef.current = isAuthenticated;
@@ -232,76 +295,8 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
   ]);
 
   useEffect(() => {
-    if (
-      !isAuthenticated ||
-      !authenticatedUserId ||
-      initializedAuthenticatedDraftUserIdRef.current === authenticatedUserId ||
-      wheelEmotionIds.size === 0
-    ) {
-      return;
-    }
-
-    initializedAuthenticatedDraftUserIdRef.current = authenticatedUserId;
-
-    const pendingAuthSelection = consumePendingAuthEmotionSelection();
-
-    if (pendingAuthSelection) {
-      const validSelectionOrder = pendingAuthSelection.emotionIds.filter((emotionId) =>
-        wheelEmotionIds.has(emotionId),
-      );
-
-      setDraftComment('');
-
-      if (validSelectionOrder.length > 0) {
-        skipNextAuthenticatedDraftSyncRef.current = true;
-        replaceSelection(validSelectionOrder);
-      }
-
-      return;
-    }
-
-    const authenticatedEntryDraft = readAuthenticatedEntryDraft(authenticatedUserId);
-
-    if (!authenticatedEntryDraft) {
-      setDraftComment('');
-      return;
-    }
-
-    const validSelectionOrder = authenticatedEntryDraft.emotionIds.filter((emotionId) =>
-      wheelEmotionIds.has(emotionId),
-    );
-
-    setDraftComment(authenticatedEntryDraft.comment ?? '');
-
-    if (validSelectionOrder.length > 0 || (authenticatedEntryDraft.comment ?? '').trim() !== '') {
-      skipNextAuthenticatedDraftSyncRef.current = true;
-    }
-
-    if (validSelectionOrder.length > 0) {
-      replaceSelection(validSelectionOrder);
-    }
-  }, [authenticatedUserId, isAuthenticated, replaceSelection, wheelEmotionIds]);
-
-  useEffect(() => {
-    if (
-      !isAuthenticated ||
-      !authenticatedUserId ||
-      initializedAuthenticatedDraftUserIdRef.current !== authenticatedUserId
-    ) {
-      return;
-    }
-
-    // Restoring a draft updates wheel state; skip the immediate sync so it does not rewrite the same draft.
-    if (skipNextAuthenticatedDraftSyncRef.current) {
-      skipNextAuthenticatedDraftSyncRef.current = false;
-      return;
-    }
-
-    saveAuthenticatedEntryDraft(authenticatedUserId, {
-      emotionIds: selectionOrder,
-      comment: draftComment,
-    });
-  }, [authenticatedUserId, draftComment, isAuthenticated, selectionOrder]);
+    clearPendingAuthEmotionSelection();
+  }, []);
 
   useEffect(() => {
     const handleLogout = () => {
@@ -312,7 +307,6 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
       setDraftComment('');
       setSaveModalOpen(false);
       setAuthModalOpen(false);
-      initializedAuthenticatedDraftUserIdRef.current = null;
     };
 
     window.addEventListener(AUTH_LOGOUT_EVENT, handleLogout);
@@ -322,8 +316,28 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
     };
   }, [authenticatedUserId, clearGuestSelection, clearSelection]);
 
-  const handleSaveEmotionEntry = async (comment: string) => {
+  const handleSaveEmotionEntry = async (comment: string, consentAlreadyGranted = false) => {
     if (createEmotionEntryMutation.isPending || selectionOrder.length === 0 || !primaryEmotionKey) {
+      return;
+    }
+
+    if (!isAuthenticated) {
+      setSaveModalOpen(false);
+      setAuthModalOpen(true);
+      return;
+    }
+
+    if (!consentAlreadyGranted && user?.journalConsent !== 'granted') {
+      setConsentError(null);
+      setConsentModalOpen(true);
+      setConsentLoading(true);
+      try {
+        setConsentStatement(await getJournalConsentStatement());
+      } catch {
+        setConsentError('Unable to load the consent information. Please try again.');
+      } finally {
+        setConsentLoading(false);
+      }
       return;
     }
 
@@ -355,6 +369,34 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
       description: 'Your emotions have been recorded.',
       duration: 5000,
     });
+  };
+
+  const acceptConsentAndSave = async () => {
+    if (!consentStatement || !user) return;
+    setConsentSubmitting(true);
+    setConsentError(null);
+
+    try {
+      await grantJournalConsent(consentStatement);
+    } catch {
+      setConsentError('Unable to save your consent. Please try again.');
+      setConsentSubmitting(false);
+      return;
+    }
+
+    useAuthStore.setState({ user: { ...user, journalConsent: 'granted' } });
+    setConsentModalOpen(false);
+
+    try {
+      await handleSaveEmotionEntry(draftComment, true);
+    } catch {
+      toast({
+        variant: 'destructive',
+        description: 'Your consent was saved, but we could not save the entry. Please try again.',
+      });
+    } finally {
+      setConsentSubmitting(false);
+    }
   };
 
   const segmentOpacity = (id: string) => {
@@ -569,10 +611,15 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
           onHeartClick={() => setSaveModalOpen(true)}
         />
       </svg>
-      <AuthPromptModal
-        open={authModalOpen}
-        selectionOrder={selectionOrder}
-        onClose={() => setAuthModalOpen(false)}
+      <AuthPromptModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
+      <JournalConsentModal
+        open={consentModalOpen}
+        statement={consentStatement}
+        isLoading={consentLoading}
+        isSubmitting={consentSubmitting}
+        error={consentError}
+        onAccept={acceptConsentAndSave}
+        onClose={() => setConsentModalOpen(false)}
       />
       <SaveEmotionModal
         open={saveModalOpen}
