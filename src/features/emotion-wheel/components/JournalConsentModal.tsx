@@ -19,6 +19,8 @@ interface JournalConsentModalProps {
   error: string | null;
   onAccept: () => Promise<void>;
   onClose: () => void;
+  title?: string;
+  acceptLabel?: string;
 }
 
 export function JournalConsentModal({
@@ -29,6 +31,8 @@ export function JournalConsentModal({
   error,
   onAccept,
   onClose,
+  title = 'Before you save your first entry',
+  acceptLabel = 'Accept and save entry',
 }: JournalConsentModalProps) {
   const [checked, setChecked] = useState(false);
 
@@ -42,7 +46,7 @@ export function JournalConsentModal({
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Before you save your first entry</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             {statement?.statement ?? 'Loading the journal storage consent...'}
           </DialogDescription>
@@ -75,7 +79,7 @@ export function JournalConsentModal({
             onClick={() => void onAccept()}
             disabled={!checked || isLoading || isSubmitting || !statement}
           >
-            {isSubmitting ? 'Saving consent...' : 'Accept and save entry'}
+            {isSubmitting ? 'Saving consent...' : acceptLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

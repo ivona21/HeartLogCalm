@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Loader2Icon } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/stores/authStore.ts';
 import {
   getMyAgreements,
@@ -62,7 +63,9 @@ export function AgreementUpdateGate() {
             </button>
           </div>
         ) : (
-          <p role="status">Checking current agreements...</p>
+          <div role="status" aria-label="Loading">
+            <Loader2Icon className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
+          </div>
         )}
       </div>
     ) : null;

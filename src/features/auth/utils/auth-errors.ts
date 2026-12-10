@@ -1,7 +1,7 @@
 import { ApiErrorCode } from '@/shared/api/heartlog.generated.ts';
 import { getApiErrorCode } from '@/shared/api/api-errors.ts';
 
-export function getAuthErrorCode(error: unknown): ApiErrorCode | null {
+export function getAuthErrorCode(error: unknown): ReturnType<typeof getApiErrorCode> {
   return getApiErrorCode(error);
 }
 
