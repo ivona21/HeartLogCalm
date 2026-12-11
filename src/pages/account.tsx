@@ -26,6 +26,7 @@ import { ChangePasswordForm } from '@/features/auth/forms/ChangePasswordForm/Cha
 import { deleteAccountApi } from '@/features/auth/api/delete-account.api.ts';
 import { normalizeApiError } from '@/shared/api/api-errors.ts';
 import { useAuth } from '@/features/auth';
+import { EntryPrivacyCard } from '@/features/auth/components/EntryPrivacyCard.tsx';
 
 export default function AccountPage() {
   const { logout } = useAuth();
@@ -75,6 +76,8 @@ export default function AccountPage() {
             </div>
           </CardContent>
         </Card>
+
+        <EntryPrivacyCard />
 
         <Card className="border-destructive/30">
           <CardHeader>

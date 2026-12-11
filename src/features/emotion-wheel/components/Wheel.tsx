@@ -31,6 +31,7 @@ import {
 } from '@/features/emotion-wheel/helpers/helpers.ts';
 import { useIsDarkTheme } from '@/shared/hooks/use-theme-mode.ts';
 import { useAuth } from '@/features/auth';
+import { JOURNAL_DATA_CLEARED_EVENT } from '@/features/auth/journalConsentState.ts';
 import { useAuthStore } from '@/features/auth/stores/authStore.ts';
 import { AuthPromptModal } from '@/features/emotion-wheel/components/AuthPromptModal.tsx';
 import { useEmotions } from '@/features/emotion-wheel/hooks/useEmotions.ts';
@@ -310,9 +311,11 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
     };
 
     window.addEventListener(AUTH_LOGOUT_EVENT, handleLogout);
+    window.addEventListener(JOURNAL_DATA_CLEARED_EVENT, handleLogout);
 
     return () => {
       window.removeEventListener(AUTH_LOGOUT_EVENT, handleLogout);
+      window.removeEventListener(JOURNAL_DATA_CLEARED_EVENT, handleLogout);
     };
   }, [authenticatedUserId, clearGuestSelection, clearSelection]);
 

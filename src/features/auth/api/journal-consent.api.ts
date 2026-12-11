@@ -1,11 +1,18 @@
 import {
   agreementsGetJournalConsentStatement,
   agreementsGrantJournalConsent,
+  agreementsWithdrawJournalConsent,
+  type JournalConsentWithdrawal,
   type JournalConsentStatement,
 } from '@/shared/api/heartlog.generated.ts';
 
 export async function getJournalConsentStatement(): Promise<JournalConsentStatement> {
   return agreementsGetJournalConsentStatement();
+}
+
+export async function withdrawJournalConsent(): Promise<void> {
+  const request: JournalConsentWithdrawal = { submissionId: crypto.randomUUID() };
+  await agreementsWithdrawJournalConsent(request);
 }
 
 export async function grantJournalConsent(statement: JournalConsentStatement): Promise<void> {
