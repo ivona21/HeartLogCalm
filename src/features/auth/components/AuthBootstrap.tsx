@@ -1,4 +1,11 @@
 import { useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { subscribeToJournalConsentChanges } from '@/features/auth/authSessionCoordinator.ts';
+import {
+  clearJournalData,
+  refreshJournalConsent,
+  journalConsentQueryKey,
+} from '@/features/auth/journalConsentState.ts';
 import { getCurrentUserApi } from '@/features/auth/api/get-current-user.api.ts';
 import { useAuthStore } from '@/features/auth/stores/authStore.ts';
 import { AUTH_UNAUTHORIZED_EVENT } from '@/lib/api-client.ts';
@@ -17,6 +24,22 @@ import { clearAuthenticatedEntryDraft } from '@/features/emotion-wheel/stores/au
 import { AUTH_LOGOUT_EVENT } from '@/lib/api-client.ts';
 
 export function AuthBootstrap() {
+  const consentQueryClient = useQueryClient();
+  useEffect(
+    () =>
+      subscribeToJournalConsentChanges(() => {
+        const current = useAuthStore.getState();
+        if (!current.session) return;
+        if (current.user)
+          useAuthStore.setState({ user: { ...current.user, journalConsent: 'unknown' } });
+        void clearJournalData(consentQueryClient)
+          .then(() => refreshJournalConsent(consentQueryClient))
+          .catch(() => {
+            void consentQueryClient.invalidateQueries({ queryKey: journalConsentQueryKey });
+          });
+      }),
+    [consentQueryClient],
+  );
   const { authStatus, clearAuth, setAuthChecking, session } = useAuthStore();
 
   useEffect(() => {

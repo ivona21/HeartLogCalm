@@ -191,6 +191,10 @@ export interface JournalConsentSubmission {
   contentHash?: string | null;
 }
 
+export interface JournalConsentWithdrawal {
+  submissionId?: string;
+}
+
 export interface LegalConflictResponse {
   code?: string;
 }
@@ -310,6 +314,22 @@ export const agreementsGrantJournalConsent = async (
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
     body: JSON.stringify(journalConsentSubmission),
+  });
+};
+
+export const getAgreementsWithdrawJournalConsentUrl = () => {
+  return `/api/agreements/journal-consent/withdraw`;
+};
+
+export const agreementsWithdrawJournalConsent = async (
+  journalConsentWithdrawal?: JournalConsentWithdrawal,
+  options?: RequestInit,
+): Promise<void> => {
+  return heartlogFetch<void>(getAgreementsWithdrawJournalConsentUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(journalConsentWithdrawal),
   });
 };
 
