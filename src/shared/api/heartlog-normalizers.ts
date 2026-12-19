@@ -69,6 +69,7 @@ export function mapUserDto(data: UserMeResponseDto): User {
     username: data.username ?? undefined,
     email: requireValue(data.email, 'email'),
     journalConsent,
+    journalConsentStatus: data.journalConsent?.status,
   };
 }
 
