@@ -220,6 +220,8 @@ export class ApiClient {
     // adapter. Production requests retain the timeout and cancellation signal.
     if (import.meta.env.MODE !== 'test') {
       requestOptions.signal = signal;
+    } else {
+      delete requestOptions.signal;
     }
 
     try {

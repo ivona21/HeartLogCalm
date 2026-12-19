@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIcon,
   BarChart3Icon,
@@ -25,6 +25,10 @@ import {
 import { LogoutConfirmationDialog } from '@/components/layout/LogoutConfirmationDialog.tsx';
 import { hasAuthenticatedEntryDraft } from '@/features/emotion-wheel/stores/authenticatedEntryDraftStorage.ts';
 import { cn } from '@/shared/utils/cn.ts';
+import {
+  ALLOW_UNSAVED_ENTRY_NAVIGATION_EVENT,
+  EMOTION_ENTRY_DIRTY_EVENT,
+} from '@/features/emotion-wheel/unsaved-entry-events.ts';
 
 const navigationItems = [
   { label: 'Dashboard', href: '/dashboard', icon: GaugeIcon, disabled: true, hidden: true },
@@ -40,6 +44,16 @@ export function Header() {
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [logoutHasUnsavedEntry, setLogoutHasUnsavedEntry] = useState(false);
   const loggedInEmail = user?.email ?? session?.email;
+
+  useEffect(() => {
+    const handleDirtyState = (event: Event) => {
+      const dirtyEvent = event as CustomEvent<{ hasUnsavedEntry?: boolean }>;
+      setLogoutHasUnsavedEntry(dirtyEvent.detail?.hasUnsavedEntry === true);
+    };
+
+    window.addEventListener(EMOTION_ENTRY_DIRTY_EVENT, handleDirtyState);
+    return () => window.removeEventListener(EMOTION_ENTRY_DIRTY_EVENT, handleDirtyState);
+  }, []);
 
   return (
     <header className="fixed left-0 right-0 top-0 z-50 border-b border-border/70 bg-background/85 py-2 backdrop-blur-md">
@@ -192,7 +206,10 @@ export function Header() {
                     <DropdownMenuItem
                       onSelect={(event) => {
                         event.preventDefault();
-                        setLogoutHasUnsavedEntry(hasAuthenticatedEntryDraft(user?.id));
+                        setLogoutHasUnsavedEntry(
+                          (hasUnsavedEntry) =>
+                            hasUnsavedEntry || hasAuthenticatedEntryDraft(user?.id),
+                        );
                         setLogoutModalOpen(true);
                       }}
                       data-testid="button-logout"
@@ -208,6 +225,7 @@ export function Header() {
                   onOpenChange={setLogoutModalOpen}
                   onConfirmLogout={() => {
                     setLogoutModalOpen(false);
+                    window.dispatchEvent(new Event(ALLOW_UNSAVED_ENTRY_NAVIGATION_EVENT));
                     logout();
                   }}
                 />

@@ -22,6 +22,14 @@ import { useEmotions } from '@/features/emotion-wheel/hooks/useEmotions.ts';
 import type { BackendCoreEmotion } from '@/features/emotion-wheel/types/backend-emotion.ts';
 import type { EmotionEntry } from '@/features/emotion-wheel/types/emotion-entry.ts';
 import { toast } from '@/shared/hooks/use-toast.ts';
+import { normalizeApiError } from '@/shared/api/api-errors.ts';
+import { JournalConsentModal } from '@/features/emotion-wheel/components/JournalConsentModal.tsx';
+import {
+  getJournalConsentStatement,
+  grantJournalConsent,
+} from '@/features/auth/api/journal-consent.api.ts';
+import { useAuthStore } from '@/features/auth/stores/authStore.ts';
+import type { JournalConsentStatement } from '@/shared/api/heartlog.generated.ts';
 
 type EmotionDisplay = {
   label: string;
@@ -224,10 +232,49 @@ function EntryCard({
 export default function EntriesPage() {
   const { user, session } = useAuth();
   const [entryToDelete, setEntryToDelete] = useState<EmotionEntry | null>(null);
+  const [consentOpen, setConsentOpen] = useState(false);
+  const [consentStatement, setConsentStatement] = useState<JournalConsentStatement | null>(null);
+  const [consentLoading, setConsentLoading] = useState(false);
+  const [consentSubmitting, setConsentSubmitting] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
   const deleteEntryMutation = useDeleteEmotionEntry();
   const userKey = user?.id ?? user?.email ?? session?.email;
   const entriesQuery = useEmotionEntries(Boolean(userKey), userKey);
   const emotionsQuery = useEmotions();
+  const reviewConsent = async () => {
+    setConsentOpen(true);
+    setConsentStatement(null);
+    setConsentError(null);
+    setConsentLoading(true);
+    try {
+      setConsentStatement(await getJournalConsentStatement());
+    } catch {
+      setConsentError(
+        'Unable to load the consent information. Please close this dialog and try again.',
+      );
+    } finally {
+      setConsentLoading(false);
+    }
+  };
+  const acceptConsent = async () => {
+    if (!consentStatement || consentSubmitting) return;
+    setConsentSubmitting(true);
+    setConsentError(null);
+    try {
+      await grantJournalConsent(consentStatement);
+    } catch {
+      setConsentError('Unable to save your consent. Please try again.');
+      setConsentSubmitting(false);
+      return;
+    }
+    const currentUser = useAuthStore.getState().user;
+    if (currentUser && currentUser.id === user?.id && currentUser.email === user?.email) {
+      useAuthStore.setState({ user: { ...currentUser, journalConsent: 'granted' } });
+    }
+    setConsentOpen(false);
+    setConsentSubmitting(false);
+    await entriesQuery.refetch();
+  };
   const patienceMessage = useDelayedPendingMessage(
     entriesQuery.isLoading,
     'Your entries are taking a little longer than usual to load. Thank you for your patience.',
@@ -277,17 +324,47 @@ export default function EntriesPage() {
   }
 
   if (entriesQuery.isError) {
+    const consentRequired =
+      normalizeApiError(entriesQuery.error).code === 'journal_consent_required';
     return (
       <div className="mx-auto w-full max-w-4xl space-y-6">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Entries</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Your reflections, newest first.</p>
-        </div>
-        <Alert variant="destructive">
-          <AlertCircleIcon className="h-4 w-4" />
-          <AlertTitle>Unable to load entries</AlertTitle>
-          <AlertDescription>Please try again in a moment.</AlertDescription>
-        </Alert>
+        {!consentRequired && (
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight">Entries</h1>
+            <p className="mt-2 text-sm text-muted-foreground">Your reflections, newest first.</p>
+          </div>
+        )}
+        {consentRequired ? (
+          <p className="mt-6">
+            Your consent is needed to view and save entries.{' '}
+            <button
+              type="button"
+              className="text-link underline-offset-4 hover:text-link-hover hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => void reviewConsent()}
+            >
+              Review consent
+            </button>
+          </p>
+        ) : (
+          <Alert variant="destructive">
+            <AlertCircleIcon className="h-4 w-4" />
+            <AlertTitle>Unable to load entries</AlertTitle>
+            <AlertDescription>Please try again in a moment.</AlertDescription>
+          </Alert>
+        )}
+        <JournalConsentModal
+          open={consentOpen}
+          statement={consentStatement}
+          isLoading={consentLoading}
+          isSubmitting={consentSubmitting}
+          error={consentError}
+          onAccept={acceptConsent}
+          onClose={() => {
+            if (!consentSubmitting) setConsentOpen(false);
+          }}
+          title="Review journal consent"
+          acceptLabel="Accept and continue"
+        />
       </div>
     );
   }
