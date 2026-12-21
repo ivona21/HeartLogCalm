@@ -6,7 +6,6 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { router } from '@/routes';
 import { I18nProvider } from '@/lib/i18n';
 import { AuthBootstrap } from '@/features/auth';
-import { AgreementUpdateGate } from '@/features/auth/components/AgreementUpdateGate.tsx';
 
 function App() {
   return (
@@ -16,7 +15,6 @@ function App() {
           <Toaster />
           <AuthBootstrap />
           <RouterProvider router={router} />
-          <AgreementUpdateGate />
         </TooltipProvider>
       </I18nProvider>
     </QueryClientProvider>

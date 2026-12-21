@@ -350,6 +350,17 @@ export default function EntriesPage() {
             <AlertCircleIcon className="h-4 w-4" />
             <AlertTitle>Unable to load entries</AlertTitle>
             <AlertDescription>Please try again in a moment.</AlertDescription>
+            <Button
+              variant="outline"
+              onClick={() => {
+                const code = normalizeApiError(entriesQuery.error).code;
+                if (code === 'agreements_required' || code === 'legal_content_outdated')
+                  window.location.reload();
+                else void entriesQuery.refetch();
+              }}
+            >
+              Retry
+            </Button>
           </Alert>
         )}
         <JournalConsentModal

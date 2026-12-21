@@ -12,7 +12,11 @@ export const DEFAULT_UNEXPECTED_ERROR_MESSAGE = 'Unexpected error';
 export type ApiErrorKind = 'backend' | 'network' | 'unexpected';
 
 type BackendErrorResponse = Omit<ErrorResponse, 'code'> & {
-  code: ApiErrorCode | 'journal_consent_required';
+  code:
+    | ApiErrorCode
+    | 'journal_consent_required'
+    | 'agreements_required'
+    | 'legal_content_outdated';
 };
 
 export interface NormalizedApiError extends Partial<BackendErrorResponse> {
@@ -113,7 +117,12 @@ function readCandidate(value: unknown): BackendErrorResponse | null {
   const errors = value.errors ?? value.Errors;
   const traceId = toNullableString(value.traceId);
 
-  if (isApiErrorCode(code) || code === 'journal_consent_required') {
+  if (
+    isApiErrorCode(code) ||
+    code === 'journal_consent_required' ||
+    code === 'agreements_required' ||
+    code === 'legal_content_outdated'
+  ) {
     return {
       code,
       message,
@@ -166,11 +175,6 @@ function findErrorResponse(
 
   visited.add(value);
 
-  const direct = readCandidate(value);
-  if (direct) {
-    return direct;
-  }
-
   for (const key of ['response', 'data', 'error', 'body'] as const) {
     const nested = findErrorResponse((value as ApiErrorLike)[key], visited);
     if (nested) {
@@ -178,7 +182,7 @@ function findErrorResponse(
     }
   }
 
-  return null;
+  return readCandidate(value);
 }
 
 function isNetworkFailure(error: unknown): boolean {

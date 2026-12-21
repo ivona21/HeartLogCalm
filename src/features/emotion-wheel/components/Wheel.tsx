@@ -1,3 +1,4 @@
+import { AgreementUpdateGate } from '@/features/auth/components/AgreementUpdateGate.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { arc } from 'd3-shape';
@@ -107,6 +108,12 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
     activeTertiaryId,
   } = useWheelMode(mode, onSelect, guestSelectionOrder);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [agreementSave, setAgreementSave] = useState<{
+    comment: string;
+    consentGranted: boolean;
+  } | null>(null);
+  const saveBusy = useRef(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [consentModalOpen, setConsentModalOpen] = useState(false);
   const [consentStatement, setConsentStatement] = useState<JournalConsentStatement | null>(null);
@@ -248,6 +255,7 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
       clearPendingAuthEmotionSelection();
       setDraftComment('');
       setSaveModalOpen(false);
+      setAgreementSave(null);
       setAuthModalOpen(false);
       authPromptShownRef.current = false;
     }
@@ -307,6 +315,7 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
       clearPendingAuthEmotionSelection();
       setDraftComment('');
       setSaveModalOpen(false);
+      setAgreementSave(null);
       setAuthModalOpen(false);
     };
 
@@ -319,8 +328,30 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
     };
   }, [authenticatedUserId, clearGuestSelection, clearSelection]);
 
-  const handleSaveEmotionEntry = async (comment: string, consentAlreadyGranted = false) => {
-    if (createEmotionEntryMutation.isPending || selectionOrder.length === 0 || !primaryEmotionKey) {
+  const handleSaveConsentRequired = async () => {
+    setConsentError(null);
+    setConsentModalOpen(true);
+    setConsentLoading(true);
+    try {
+      setConsentStatement(await getJournalConsentStatement());
+    } catch {
+      setConsentError('Unable to load the consent information. Please try again.');
+    } finally {
+      setConsentLoading(false);
+    }
+  };
+
+  const handleSaveEmotionEntry = async (
+    comment: string,
+    consentAlreadyGranted = false,
+    agreementsVerified = false,
+  ) => {
+    if (
+      saveBusy.current ||
+      createEmotionEntryMutation.isPending ||
+      selectionOrder.length === 0 ||
+      !primaryEmotionKey
+    ) {
       return;
     }
 
@@ -330,20 +361,19 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
       return;
     }
 
-    if (!consentAlreadyGranted && user?.journalConsent !== 'granted') {
-      setConsentError(null);
-      setConsentModalOpen(true);
-      setConsentLoading(true);
-      try {
-        setConsentStatement(await getJournalConsentStatement());
-      } catch {
-        setConsentError('Unable to load the consent information. Please try again.');
-      } finally {
-        setConsentLoading(false);
-      }
+    if (!agreementsVerified) {
+      setSaveError(null);
+      setDraftComment(comment);
+      setAgreementSave({ comment, consentGranted: consentAlreadyGranted });
       return;
     }
 
+    if (!consentAlreadyGranted && user?.journalConsent !== 'granted') {
+      await handleSaveConsentRequired();
+      return;
+    }
+
+    saveBusy.current = true;
     try {
       await createEmotionEntryMutation.mutateAsync({
         emotionKeys: selectionOrder,
@@ -353,6 +383,16 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
     } catch (error) {
       const apiError = normalizeApiError(error);
 
+      if (apiError.code === 'agreements_required' || apiError.code === 'legal_content_outdated') {
+        setSaveError(
+          'The legal requirements changed. Please retry saving to review the current agreements.',
+        );
+        return;
+      }
+      if (apiError.code === 'journal_consent_required') {
+        await handleSaveConsentRequired();
+        return;
+      }
       if (isUnauthorizedError(apiError)) {
         setSaveModalOpen(false);
         setAuthModalOpen(true);
@@ -360,6 +400,8 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
       }
 
       throw error;
+    } finally {
+      saveBusy.current = false;
     }
 
     setSaveModalOpen(false);
@@ -624,12 +666,31 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
         onAccept={acceptConsentAndSave}
         onClose={() => setConsentModalOpen(false)}
       />
+      {agreementSave && (
+        <AgreementUpdateGate
+          onCancel={() => {
+            setAgreementSave(null);
+            setSaveModalOpen(false);
+          }}
+          onVerified={() => {
+            const pending = agreementSave;
+            setAgreementSave(null);
+            void handleSaveEmotionEntry(pending.comment, pending.consentGranted, true).catch(() => {
+              toast({
+                variant: 'destructive',
+                description: 'Unable to save your entry. Please try again.',
+              });
+            });
+          }}
+        />
+      )}
       <SaveEmotionModal
-        open={saveModalOpen}
+        open={saveModalOpen && !agreementSave && !consentModalOpen}
         selectedEmotionChips={selectedEmotionChips}
         isSaving={createEmotionEntryMutation.isPending}
         comment={draftComment}
         onCommentChange={setDraftComment}
+        error={saveError}
         onConfirm={handleSaveEmotionEntry}
         onClose={() => setSaveModalOpen(false)}
       />

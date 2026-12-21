@@ -17,6 +17,7 @@ import type { SelectedEmotionChip } from '@/features/emotion-wheel/hooks/useWhee
 import { useDelayedPendingMessage } from '@/shared/hooks/use-delayed-pending-message.ts';
 
 interface SaveEmotionModalProps {
+  error?: string | null;
   open: boolean;
   selectedEmotionChips: SelectedEmotionChip[];
   isSaving: boolean;
@@ -45,6 +46,7 @@ function getEmotionChipStyle(chip: SelectedEmotionChip): EmotionChipStyle {
 }
 
 export function SaveEmotionModal({
+  error,
   open,
   selectedEmotionChips,
   isSaving,
@@ -180,6 +182,11 @@ export function SaveEmotionModal({
                 </Button>
               </div>
             </DialogFooter>
+            {error && (
+              <p role="alert" className="px-[var(--paper-content)] pb-3 text-sm text-destructive">
+                {error}
+              </p>
+            )}
             {patienceMessage ? (
               <p
                 className="px-[var(--paper-content)] pb-3 text-xs text-journal-muted"
