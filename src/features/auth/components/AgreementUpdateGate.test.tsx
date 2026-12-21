@@ -14,7 +14,7 @@ import { ProtectedRoute } from '@/shared/routing/ProtectedRoute';
 const documents = [
   {
     key: 'terms',
-    version: 'draft-v1',
+    version: legalRelease.items.terms.version,
     sha256: legalRelease.items.terms.sha256,
     url: 'https://heartlog.me/terms',
     statement: 'Review terms',
@@ -24,7 +24,7 @@ const documents = [
   },
   {
     key: 'privacyPolicy',
-    version: 'draft-v1',
+    version: legalRelease.items.privacy.version,
     sha256: legalRelease.items.privacy.sha256,
     url: 'https://heartlog.me/privacy-policy',
     statement: 'Review privacy',
