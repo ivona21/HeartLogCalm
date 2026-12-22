@@ -18,6 +18,7 @@ import { useDelayedPendingMessage } from '@/shared/hooks/use-delayed-pending-mes
 
 interface SaveEmotionModalProps {
   error?: string | null;
+  agreementCheck?: 'checking' | 'error';
   open: boolean;
   selectedEmotionChips: SelectedEmotionChip[];
   isSaving: boolean;
@@ -47,6 +48,7 @@ function getEmotionChipStyle(chip: SelectedEmotionChip): EmotionChipStyle {
 
 export function SaveEmotionModal({
   error,
+  agreementCheck,
   open,
   selectedEmotionChips,
   isSaving,
@@ -141,7 +143,7 @@ export function SaveEmotionModal({
                       }}
                       rows={8}
                       placeholder="Write anything you want, or leave this quiet"
-                      disabled={isSaving}
+                      disabled={isSaving || agreementCheck === 'checking'}
                       className="journal-writing-area rounded-none border-0 pl-[var(--paper-content)] pr-16 text-journal-text shadow-none outline-none placeholder:text-journal-placeholder focus-visible:ring-0 focus-visible:ring-offset-0 disabled:opacity-60 max-sm:pr-6"
                     />
                   </FormControl>
@@ -164,18 +166,32 @@ export function SaveEmotionModal({
                   <Button
                     type="button"
                     variant="ghost"
-                    disabled={isSaving}
+                    disabled={
+                      form.formState.isSubmitting || isSaving || agreementCheck === 'checking'
+                    }
                     className="text-journal-text hover:bg-journal-action-hover"
                   >
                     Discard
                   </Button>
                 </DialogClose>
-                <Button type="submit" size="lg" disabled={isSaving} className="px-7">
-                  {isSaving ? (
+                <Button
+                  type="submit"
+                  size="lg"
+                  disabled={isSaving || agreementCheck === 'checking'}
+                  className="px-7"
+                >
+                  {agreementCheck === 'checking' ? (
+                    <>
+                      <Loader2Icon className="h-4 w-4 animate-spin" />
+                      <span role="status">Saving...</span>
+                    </>
+                  ) : isSaving ? (
                     <>
                       <Loader2Icon className="h-4 w-4 animate-spin" />
                       Saving...
                     </>
+                  ) : agreementCheck === 'error' ? (
+                    'Retry'
                   ) : (
                     'Save entry'
                   )}

@@ -1,3 +1,5 @@
+import { checkMyAgreements } from '@/features/auth/agreementState';
+import { type MyAgreementsStatus } from '@/features/auth/api/agreements.api.ts';
 import { AgreementUpdateGate } from '@/features/auth/components/AgreementUpdateGate.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBlocker } from 'react-router-dom';
@@ -111,8 +113,17 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
   const [agreementSave, setAgreementSave] = useState<{
     comment: string;
     consentGranted: boolean;
+    status: MyAgreementsStatus;
   } | null>(null);
   const saveBusy = useRef(false);
+  const agreementAttempt = useRef(0);
+  const [agreementCheck, setAgreementCheck] = useState<'checking' | 'error' | undefined>();
+  const closeSave = () => {
+    agreementAttempt.current += 1;
+    setAgreementCheck(undefined);
+    setAgreementSave(null);
+    setSaveModalOpen(false);
+  };
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [consentModalOpen, setConsentModalOpen] = useState(false);
@@ -255,6 +266,8 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
       clearPendingAuthEmotionSelection();
       setDraftComment('');
       setSaveModalOpen(false);
+      agreementAttempt.current += 1;
+      setAgreementCheck(undefined);
       setAgreementSave(null);
       setAuthModalOpen(false);
       authPromptShownRef.current = false;
@@ -315,6 +328,8 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
       clearPendingAuthEmotionSelection();
       setDraftComment('');
       setSaveModalOpen(false);
+      agreementAttempt.current += 1;
+      setAgreementCheck(undefined);
       setAgreementSave(null);
       setAuthModalOpen(false);
     };
@@ -362,10 +377,25 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
     }
 
     if (!agreementsVerified) {
+      if (agreementCheck === 'checking') return;
+      const attempt = ++agreementAttempt.current;
       setSaveError(null);
       setDraftComment(comment);
-      setAgreementSave({ comment, consentGranted: consentAlreadyGranted });
-      return;
+      setAgreementCheck('checking');
+      try {
+        const status = await checkMyAgreements();
+        if (attempt !== agreementAttempt.current) return;
+        setAgreementCheck(undefined);
+        if (status.terms.actionRequired || status.privacyPolicy.actionRequired) {
+          setAgreementSave({ comment, consentGranted: consentAlreadyGranted, status });
+          return;
+        }
+      } catch {
+        if (attempt !== agreementAttempt.current) return;
+        setAgreementCheck('error');
+        setSaveError('We could not check the current agreements. Please try again.');
+        return;
+      }
     }
 
     if (!consentAlreadyGranted && user?.journalConsent !== 'granted') {
@@ -668,10 +698,8 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
       />
       {agreementSave && (
         <AgreementUpdateGate
-          onCancel={() => {
-            setAgreementSave(null);
-            setSaveModalOpen(false);
-          }}
+          initialStatus={agreementSave.status}
+          onCancel={closeSave}
           onVerified={() => {
             const pending = agreementSave;
             setAgreementSave(null);
@@ -691,8 +719,9 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
         comment={draftComment}
         onCommentChange={setDraftComment}
         error={saveError}
+        agreementCheck={agreementCheck}
         onConfirm={handleSaveEmotionEntry}
-        onClose={() => setSaveModalOpen(false)}
+        onClose={closeSave}
       />
     </>
   );

@@ -1,53 +1,72 @@
+import {
+  checkMyAgreements,
+  useAgreementStatusStore,
+  agreementsRequired,
+  invalidateAgreementChecks,
+  AGREEMENT_INACTIVITY_MS,
+} from '@/features/auth/agreementState';
+import {
+  broadcastAgreementAcceptance,
+  subscribeToAgreementAcceptance,
+} from '@/features/auth/authSessionCoordinator';
+import { AGREEMENTS_REQUIRED_EVENT } from '@/features/auth/agreement-events';
 import { Outlet, useLocation } from 'react-router-dom';
 import { AppLink } from '@/components/ui/app-link.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { legalRelease } from '@/lib/legal.ts';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Loader2Icon } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/stores/authStore.ts';
-import {
-  getMyAgreements,
-  submitMyAgreements,
-  type MyAgreementsStatus,
-} from '@/features/auth/api/agreements.api.ts';
-import { AgreementModal } from './AgreementModal.tsx';
+import { submitMyAgreements, type MyAgreementsStatus } from '@/features/auth/api/agreements.api.ts';
 import { AgreementUpdateModal } from './AgreementUpdateModal.tsx';
 
-// Mount a fresh check on navigation, including return trips from exempt routes.
+const ManagedAgreementReview = createContext(false);
+
+// The outer gate owns mandatory review. Inner save/page gates still verify freshly.
 export function AgreementUpdateLayout() {
   const location = useLocation();
-  const exempt = [
-    '',
-    '/emotion-wheel',
-    '/entries',
-    '/privacy-policy',
-    '/terms',
-    '/account',
-  ].includes(location.pathname.replace(/\/+$/, '').toLowerCase());
+  const path = location.pathname.replace(/\/+$/, '').toLowerCase();
+  const exempt = ['/privacy-policy', '/terms', '/account'].includes(path);
+  const background = ['', '/emotion-wheel', '/entries'].includes(path);
   return (
     <>
-      <Outlet />
-      {!exempt && <AgreementUpdateGate key={location.key} />}
+      <ManagedAgreementReview.Provider value={!exempt}>
+        <Outlet />
+      </ManagedAgreementReview.Provider>
+      {!exempt && <AgreementUpdateGate key={location.key} background={background} observeEvents />}
     </>
   );
 }
 
 export function AgreementUpdateGate({
   children,
+  background = false,
+  observeEvents = false,
+  initialStatus,
   inline = false,
   onVerified,
   onCancel,
 }: {
   children?: ReactNode;
+  background?: boolean;
+  observeEvents?: boolean;
+  initialStatus?: MyAgreementsStatus;
   inline?: boolean;
   onVerified?: () => void;
   onCancel?: () => void;
 }) {
+  const reviewManaged = useContext(ManagedAgreementReview);
   const authStatus = useAuthStore((state) => state.authStatus);
   const userId = useAuthStore((state) => state.user?.id ?? state.session?.email);
   const [retry, setRetry] = useState(0);
-  const [storedStatus, setStatus] = useState<MyAgreementsStatus | null>(null);
-  const [statusOwner, setStatusOwner] = useState<typeof userId>();
+  const known = useAgreementStatusStore.getState();
+  const initial =
+    initialStatus ??
+    (observeEvents && known.owner === userId && agreementsRequired(known.status)
+      ? known.status
+      : null);
+  const [storedStatus, setStatus] = useState<MyAgreementsStatus | null>(initial);
+  const [statusOwner, setStatusOwner] = useState<typeof userId>(initial ? userId : undefined);
   const status = statusOwner === userId ? storedStatus : null;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,10 +81,12 @@ export function AgreementUpdateGate({
       return;
     }
 
+    if (initialStatus) return;
+
     let cancelled = false;
-    setStatus(null);
+    if (!background && !(observeEvents && agreementsRequired(storedStatus))) setStatus(null);
     setError(null);
-    void getMyAgreements()
+    void checkMyAgreements()
       .then((nextStatus) => {
         if (!cancelled) {
           setError(null);
@@ -80,7 +101,61 @@ export function AgreementUpdateGate({
     return () => {
       cancelled = true;
     };
-  }, [authStatus, userId, retry]);
+  }, [authStatus, userId, retry, initialStatus, background]);
+
+  useEffect(
+    () =>
+      useAgreementStatusStore.subscribe((next, previous) => {
+        if (next.revision !== previous.revision && next.owner === userId) {
+          setStatusOwner(userId);
+          setStatus(next.status);
+          setError(
+            next.failed ? 'We could not check the current agreements. Please try again.' : null,
+          );
+        }
+      }),
+    [userId],
+  );
+
+  useEffect(() => {
+    if (!observeEvents || authStatus !== 'authenticated') return;
+    let lastActivity = Date.now();
+    const recheck = (passive = false) => {
+      void checkMyAgreements(passive).catch(() => undefined);
+    };
+    const focus = () => {
+      if (document.visibilityState !== 'hidden') recheck(true);
+    };
+    const online = () => recheck();
+    const activity = () => {
+      const now = Date.now();
+      if (now - lastActivity >= AGREEMENT_INACTIVITY_MS) recheck(true);
+      lastActivity = now;
+    };
+    window.addEventListener('focus', focus);
+    document.addEventListener('visibilitychange', focus);
+    window.addEventListener('online', online);
+    window.addEventListener(AGREEMENTS_REQUIRED_EVENT, online);
+    window.addEventListener('pointerdown', activity, { passive: true });
+    window.addEventListener('pointermove', activity, { passive: true });
+    window.addEventListener('scroll', activity, { passive: true });
+    window.addEventListener('keydown', activity);
+    const unsubscribe = subscribeToAgreementAcceptance(() => {
+      invalidateAgreementChecks();
+      recheck();
+    });
+    return () => {
+      window.removeEventListener('focus', focus);
+      document.removeEventListener('visibilitychange', focus);
+      window.removeEventListener('online', online);
+      window.removeEventListener(AGREEMENTS_REQUIRED_EVENT, online);
+      window.removeEventListener('pointerdown', activity);
+      window.removeEventListener('pointermove', activity);
+      window.removeEventListener('scroll', activity);
+      window.removeEventListener('keydown', activity);
+      unsubscribe();
+    };
+  }, [observeEvents, authStatus, userId]);
 
   useEffect(() => {
     if (
@@ -97,39 +172,7 @@ export function AgreementUpdateGate({
   }, [authStatus, status, onVerified]);
 
   if (authStatus !== 'authenticated') return null;
-
-  if (!status && authStatus === 'authenticated' && onCancel) {
-    return (
-      <AgreementModal
-        open
-        title="Check agreements before saving"
-        description="We need to verify the current agreements before saving your entry."
-        onOpenChange={(open) => {
-          if (!open) onCancel();
-        }}
-        footer={
-          <>
-            <Button variant="outline" onClick={onCancel}>
-              Return to wheel
-            </Button>
-            {error && (
-              <Button
-                onClick={() => {
-                  setError(null);
-                  setRetry((value) => value + 1);
-                }}
-              >
-                Retry
-              </Button>
-            )}
-          </>
-        }
-      >
-        {error ? <p role="alert">{error}</p> : <p role="status">Checking agreements...</p>}
-        <AppLink to="/account">Manage account</AppLink>
-      </AgreementModal>
-    );
-  }
+  if (background && !status) return null;
 
   if (!status)
     return authStatus === 'authenticated' ? (
@@ -174,6 +217,8 @@ export function AgreementUpdateGate({
     ) : null;
   if (!status.terms.actionRequired && !status.privacyPolicy.actionRequired) return <>{children}</>;
 
+  if (reviewManaged) return null;
+
   const documentsMatch =
     status.terms.version === legalRelease.items.terms.version &&
     status.terms.contentHash === legalRelease.items.terms.sha256 &&
@@ -200,7 +245,9 @@ export function AgreementUpdateGate({
           contentHash: status.privacyPolicy.contentHash,
         });
       await submitMyAgreements(items);
-      const refreshed = await getMyAgreements();
+      broadcastAgreementAcceptance();
+      invalidateAgreementChecks();
+      const refreshed = await checkMyAgreements();
       setStatus(refreshed);
       if (refreshed.terms.actionRequired || refreshed.privacyPolicy.actionRequired) {
         setError(

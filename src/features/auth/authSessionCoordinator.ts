@@ -1,5 +1,6 @@
 const AUTH_SESSION_CHANGE = 'heartlog:auth-session-change';
 const AUTH_SESSION_STORAGE_KEY = 'heartlog:auth-session-change';
+const AGREEMENT_ACCEPTANCE_CHANGE = 'heartlog:agreement-acceptance-change';
 const JOURNAL_CONSENT_CHANGE = 'heartlog:journal-consent-change';
 
 let authGeneration = 0;
@@ -88,3 +89,7 @@ export const subscribeToAuthChanges = (onChange: () => void) =>
 export const broadcastJournalConsentChange = () => broadcastChange(JOURNAL_CONSENT_CHANGE);
 export const subscribeToJournalConsentChanges = (onChange: () => void) =>
   subscribeToChanges(JOURNAL_CONSENT_CHANGE, onChange);
+
+export const broadcastAgreementAcceptance = () => broadcastChange(AGREEMENT_ACCEPTANCE_CHANGE);
+export const subscribeToAgreementAcceptance = (onChange: () => void) =>
+  subscribeToChanges(AGREEMENT_ACCEPTANCE_CHANGE, onChange);

@@ -1,3 +1,4 @@
+import { AGREEMENTS_REQUIRED_EVENT } from '@/features/auth/agreement-events';
 import { useAuthStore } from '@/features/auth/stores/authStore';
 import type { AuthSession } from '@/features/auth/types/auth-session.ts';
 import type { ApiError, ApiResponse } from '@/shared/types/api-types.ts';
@@ -274,7 +275,14 @@ export class ApiClient {
         handleUnauthorizedResponse();
       }
 
-      throw await parseErrorResponse(response);
+      const error = await parseErrorResponse(response);
+      if (
+        error.code === 'agreements_required' ||
+        (error.code === 'legal_content_outdated' && !endpoint.includes('/journal-consent'))
+      ) {
+        window.dispatchEvent(new Event(AGREEMENTS_REQUIRED_EVENT));
+      }
+      throw error;
     }
 
     if (response.status === 204) {

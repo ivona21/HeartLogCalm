@@ -126,7 +126,7 @@ describe('Wheel journal privacy behavior', () => {
       await user.click(screen.getByRole('button', { name: /save entry/i }));
       await screen.findByRole('alert');
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Return to wheel' }));
+      await user.click(screen.getByRole('button', { name: 'Discard' }));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       await user.click(screen.getByLabelText(/continue with selected emotions/i));
       expect(screen.getByRole('textbox', { name: 'Reflection' })).toHaveValue(
@@ -155,9 +155,15 @@ describe('Wheel journal privacy behavior', () => {
     await user.click(await screen.findByRole('button', { name: /joy/i }));
     await user.click(screen.getByLabelText(/continue with selected emotions/i));
     await user.type(screen.getByRole('textbox', { name: 'Reflection' }), 'Keep this');
+    const reflectionDialog = screen.getByRole('dialog');
     await user.click(screen.getByRole('button', { name: /save entry/i }));
-    await screen.findByText('Checking agreements...');
-    await user.click(screen.getByRole('button', { name: 'Return to wheel' }));
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
+    await screen.findByText('Saving...');
+    expect(screen.getByRole('dialog')).toBe(reflectionDialog);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('textbox', { name: 'Reflection' })).toHaveValue('Keep this');
+    expect(screen.queryByText('Check agreements before saving')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close', exact: true }));
     release();
     await user.click(screen.getByLabelText(/continue with selected emotions/i));
     expect(screen.getByRole('textbox', { name: 'Reflection' })).toHaveValue('Keep this');
@@ -256,4 +262,88 @@ describe('Wheel journal privacy behavior', () => {
       expect(screen.getByRole('link', { name: 'Terms of Service' })).toBeInTheDocument();
     },
   );
+  it('keeps the reflection dialog open from verification through saving', async () => {
+    setupAuthenticatedUser();
+    setupBackend();
+    useAuthStore.setState({ user: { ...baseUser, journalConsent: 'granted' } });
+    let verify!: () => void;
+    let save!: () => void;
+    const verification = new Promise<void>((resolve) => {
+      verify = resolve;
+    });
+    const saving = new Promise<void>((resolve) => {
+      save = resolve;
+    });
+    server.use(
+      http.get('*/api/agreements/me', async () => {
+        await verification;
+        return HttpResponse.json(agreements());
+      }),
+      http.post('*/api/emotion-entries', async () => {
+        await saving;
+        return HttpResponse.json({ success: true, data: { entryId: 'entry-1' } });
+      }),
+    );
+    renderWithProviders(<Wheel />, { route: '/emotion-wheel' });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /joy/i }));
+    await user.click(screen.getByLabelText(/continue with selected emotions/i));
+    await user.type(screen.getByRole('textbox', { name: 'Reflection' }), 'Stay open');
+    const dialog = screen.getByRole('dialog');
+    await user.click(screen.getByRole('button', { name: /save entry/i }));
+    await screen.findByText('Saving...');
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    verify();
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+    await screen.findByRole('button', { name: 'Saving...' });
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(dialog).toHaveAttribute('data-state', 'open');
+    expect(screen.getByRole('textbox', { name: 'Reflection' })).toHaveValue('Stay open');
+    save();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+  it('uses one mandatory dialog for a newly discovered update and resumes the pending save', async () => {
+    setupAuthenticatedUser();
+    setupBackend();
+    useAuthStore.setState({ user: { ...baseUser, journalConsent: 'granted' } });
+    let required = false;
+    const checks = vi.fn(() => HttpResponse.json(agreements(required)));
+    const saved = vi.fn(() => HttpResponse.json({ success: true, data: { entryId: 'entry-1' } }));
+    server.use(
+      http.get('*/api/agreements/me', checks),
+      http.post('*/api/agreements/me', () => {
+        required = false;
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post('*/api/emotion-entries', saved),
+    );
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/emotion-wheel']}>
+        <Routes>
+          <Route element={<AgreementUpdateLayout />}>
+            <Route path="/emotion-wheel" element={<Wheel />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(checks).toHaveBeenCalledTimes(1));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /joy/i }));
+    await user.click(screen.getByLabelText(/continue with selected emotions/i));
+    await user.type(screen.getByRole('textbox', { name: 'Reflection' }), 'My preserved draft');
+    required = true;
+    await user.click(screen.getByRole('button', { name: /save entry/i }));
+    await screen.findByRole('checkbox');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Return to wheel' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Continue', exact: true }));
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    expect(useAuthStore.getState().authStatus).toBe('authenticated');
+    expect(JSON.parse(localStorage.getItem('heartlog:auth-session-change') ?? '{}').type).toBe(
+      'heartlog:agreement-acceptance-change',
+    );
+    expect(checks).toHaveBeenCalledTimes(3);
+  });
 });
