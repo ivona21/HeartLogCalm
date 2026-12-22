@@ -88,11 +88,21 @@ describe('Wheel journal privacy behavior', () => {
     renderWithProviders(<Wheel />, { route: '/emotion-wheel' });
     await user.click(await screen.findByRole('button', { name: /joy/i }));
     await user.click(screen.getByLabelText(/continue with selected emotions/i));
+    await user.type(screen.getByRole('textbox', { name: 'Reflection' }), 'Preserve my reflection');
     await user.click(screen.getByRole('button', { name: /save entry/i }));
     await screen.findByRole('checkbox');
     expect(submittedEntries).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(screen.getByRole('textbox', { name: 'Reflection' })).toHaveValue(
+      'Preserve my reflection',
+    );
+    expect(screen.getByText('Selected emotions: Joy')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save entry', exact: true }));
+    await screen.findByRole('checkbox');
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+
     await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: /accept and save entry/i }));
+    await user.click(screen.getByRole('button', { name: /^save entry$/i }));
     await waitFor(() => expect(submittedEntries).toHaveLength(1));
   });
   it.each(['/', '/emotion-wheel'])(
@@ -205,7 +215,7 @@ describe('Wheel journal privacy behavior', () => {
     await screen.findByText('HeartLog stores your journal entries.');
     expect(submitted).not.toHaveBeenCalled();
     await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: /accept and save entry/i }));
+    await user.click(screen.getByRole('button', { name: /^save entry$/i }));
     await waitFor(() => expect(submitted).toHaveBeenCalledTimes(1));
     expect(agreed).toHaveBeenCalledTimes(1);
     expect(submitted.mock.calls[0][0]).toMatchObject({ comment: 'Keep my draft' });

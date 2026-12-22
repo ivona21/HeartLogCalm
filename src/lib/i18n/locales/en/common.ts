@@ -34,6 +34,13 @@ const common: TranslationMap = {
   'error.unauthorized': 'You are not authorized to view this page.',
   'error.notFound': 'Page not found.',
 
+  'journalConsent.title': 'Save to your journal?',
+  'journalConsent.loading': 'Loading the journal storage consent...',
+  'journalConsent.privacyPolicy': 'Privacy Policy',
+  'journalConsent.notNow': 'Not now',
+  'journalConsent.saveEntry': 'Save entry',
+  'journalConsent.saving': 'Saving consent...',
+
   'status.loading': 'Loading...',
   'status.saving': 'Saving...',
   'account.privacy.title': 'Your entries and privacy',

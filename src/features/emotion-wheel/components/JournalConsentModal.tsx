@@ -1,3 +1,5 @@
+import { AppLink } from '@/components/ui/app-link.tsx';
+import { useTranslation } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import {
   Dialog,
@@ -31,55 +33,101 @@ export function JournalConsentModal({
   error,
   onAccept,
   onClose,
-  title = 'Before you save your first entry',
-  acceptLabel = 'Accept and save entry',
+  title,
+  acceptLabel,
 }: JournalConsentModalProps) {
+  const { translate: t } = useTranslation('common');
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
-    if (!open) setChecked(false);
-  }, [open]);
+    setChecked(false);
+  }, [
+    open,
+    statement?.consentId,
+    statement?.consentVersion,
+    statement?.contentHash,
+    statement?.statement,
+    statement?.checkboxLabel,
+  ]);
 
-  const label = statement?.checkboxLabel ?? 'I agree that HeartLog may store my journal entries.';
+  const fullStatement =
+    statement?.statement && statement.statement !== statement.checkboxLabel
+      ? statement.statement
+      : null;
+  const hasLegalDescription = Boolean(fullStatement || statement?.checkboxLabel);
+  const hasDescription = hasLegalDescription || !statement || Boolean(error);
+  const errorContent = (
+    <p role="alert" className="text-sm text-destructive">
+      {error}
+    </p>
+  );
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent
+        className="max-w-lg"
+        {...(!hasDescription ? { 'aria-describedby': undefined } : {})}
+      >
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            {statement?.statement ?? 'Loading the journal storage consent...'}
-          </DialogDescription>
+          <DialogTitle>{title ?? t('journalConsent.title')}</DialogTitle>
+          {fullStatement ? (
+            <DialogDescription>{fullStatement}</DialogDescription>
+          ) : !statement && !error ? (
+            <DialogDescription role="status">{t('journalConsent.loading')}</DialogDescription>
+          ) : null}
         </DialogHeader>
-        {statement?.explanation ? (
-          <p className="text-sm text-muted-foreground">{statement.explanation}</p>
-        ) : null}
-        {statement?.withdrawal ? (
-          <p className="text-sm text-muted-foreground">{statement.withdrawal}</p>
-        ) : null}
-        <label className="flex items-start gap-3 text-sm">
-          <Checkbox
-            checked={checked}
-            onCheckedChange={(value) => setChecked(value === true)}
-            disabled={isLoading || isSubmitting}
-          />
-          <span>{label}</span>
-        </label>
+        <div className="space-y-2">
+          {statement?.checkboxLabel ? (
+            <label className="flex items-start gap-3 text-sm leading-relaxed">
+              <Checkbox
+                checked={checked}
+                onCheckedChange={(value) => setChecked(value === true)}
+                disabled={isLoading || isSubmitting}
+                className="mt-1"
+              />
+              {fullStatement ? (
+                <span>{statement.checkboxLabel}</span>
+              ) : (
+                <DialogDescription asChild className="text-foreground">
+                  <span>{statement.checkboxLabel}</span>
+                </DialogDescription>
+              )}
+            </label>
+          ) : null}
+          {statement?.explanation ? (
+            <p className="text-xs leading-relaxed text-muted-foreground">{statement.explanation}</p>
+          ) : null}
+          {statement?.withdrawal ? (
+            <p className="text-xs leading-relaxed text-muted-foreground">{statement.withdrawal}</p>
+          ) : null}
+          <AppLink
+            to="/privacy-policy"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-block text-xs"
+          >
+            {t('journalConsent.privacyPolicy')}
+          </AppLink>
+        </div>
         {error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
+          hasLegalDescription ? (
+            errorContent
+          ) : (
+            <DialogDescription asChild>{errorContent}</DialogDescription>
+          )
         ) : null}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
-            Cancel
+            {t('journalConsent.notNow')}
           </Button>
           <Button
             type="button"
             onClick={() => void onAccept()}
-            disabled={!checked || isLoading || isSubmitting || !statement}
+            disabled={!checked || isLoading || isSubmitting || !statement?.checkboxLabel}
           >
-            {isSubmitting ? 'Saving consent...' : acceptLabel}
+            {isSubmitting
+              ? t('journalConsent.saving')
+              : (acceptLabel ?? t('journalConsent.saveEntry'))}
           </Button>
         </DialogFooter>
       </DialogContent>
