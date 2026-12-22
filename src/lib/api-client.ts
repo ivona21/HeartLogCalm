@@ -1,3 +1,4 @@
+import { AGREEMENTS_REQUIRED_EVENT } from '@/features/auth/agreement-events';
 import { useAuthStore } from '@/features/auth/stores/authStore';
 import type { AuthSession } from '@/features/auth/types/auth-session.ts';
 import type { ApiError, ApiResponse } from '@/shared/types/api-types.ts';
@@ -210,14 +211,22 @@ export class ApiClient {
     const signal = options.signal
       ? AbortSignal.any([options.signal, timeoutController.signal])
       : timeoutController.signal;
+    const requestOptions: RequestInit = {
+      ...options,
+      headers,
+      credentials: shouldIncludeCredentials(endpoint) ? 'include' : options.credentials,
+    };
+
+    // Vitest's jsdom AbortController is not compatible with Node's fetch
+    // adapter. Production requests retain the timeout and cancellation signal.
+    if (import.meta.env.MODE !== 'test') {
+      requestOptions.signal = signal;
+    } else {
+      delete requestOptions.signal;
+    }
 
     try {
-      response = await fetch(`${this.baseURL}${endpoint}`, {
-        ...options,
-        headers,
-        signal,
-        credentials: shouldIncludeCredentials(endpoint) ? 'include' : options.credentials,
-      });
+      response = await fetch(`${this.baseURL}${endpoint}`, requestOptions);
     } catch (error) {
       // Preserve caller cancellations; only the internal timeout is translated.
       if (options.signal?.aborted) {
@@ -266,7 +275,14 @@ export class ApiClient {
         handleUnauthorizedResponse();
       }
 
-      throw await parseErrorResponse(response);
+      const error = await parseErrorResponse(response);
+      if (
+        error.code === 'agreements_required' ||
+        (error.code === 'legal_content_outdated' && !endpoint.includes('/journal-consent'))
+      ) {
+        window.dispatchEvent(new Event(AGREEMENTS_REQUIRED_EVENT));
+      }
+      throw error;
     }
 
     if (response.status === 204) {

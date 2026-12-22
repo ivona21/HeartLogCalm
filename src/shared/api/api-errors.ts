@@ -11,7 +11,15 @@ export const DEFAULT_UNEXPECTED_ERROR_MESSAGE = 'Unexpected error';
 
 export type ApiErrorKind = 'backend' | 'network' | 'unexpected';
 
-export interface NormalizedApiError extends Partial<ErrorResponse> {
+type BackendErrorResponse = Omit<ErrorResponse, 'code'> & {
+  code:
+    | ApiErrorCode
+    | 'journal_consent_required'
+    | 'agreements_required'
+    | 'legal_content_outdated';
+};
+
+export interface NormalizedApiError extends Partial<BackendErrorResponse> {
   message: string;
   status?: number;
   kind: ApiErrorKind;
@@ -99,7 +107,7 @@ function extractStatus(error: unknown): number | undefined {
   return undefined;
 }
 
-function readCandidate(value: unknown): ErrorResponse | null {
+function readCandidate(value: unknown): BackendErrorResponse | null {
   if (!isRecord(value)) {
     return null;
   }
@@ -109,7 +117,12 @@ function readCandidate(value: unknown): ErrorResponse | null {
   const errors = value.errors ?? value.Errors;
   const traceId = toNullableString(value.traceId);
 
-  if (isApiErrorCode(code)) {
+  if (
+    isApiErrorCode(code) ||
+    code === 'journal_consent_required' ||
+    code === 'agreements_required' ||
+    code === 'legal_content_outdated'
+  ) {
     return {
       code,
       message,
@@ -152,17 +165,15 @@ function readCandidate(value: unknown): ErrorResponse | null {
   return null;
 }
 
-function findErrorResponse(value: unknown, visited = new Set<unknown>()): ErrorResponse | null {
+function findErrorResponse(
+  value: unknown,
+  visited = new Set<unknown>(),
+): BackendErrorResponse | null {
   if (!isRecord(value) || visited.has(value)) {
     return null;
   }
 
   visited.add(value);
-
-  const direct = readCandidate(value);
-  if (direct) {
-    return direct;
-  }
 
   for (const key of ['response', 'data', 'error', 'body'] as const) {
     const nested = findErrorResponse((value as ApiErrorLike)[key], visited);
@@ -171,7 +182,7 @@ function findErrorResponse(value: unknown, visited = new Set<unknown>()): ErrorR
     }
   }
 
-  return null;
+  return readCandidate(value);
 }
 
 function isNetworkFailure(error: unknown): boolean {
@@ -216,7 +227,7 @@ function messageFromUnknown(error: unknown): string | undefined {
 
 export function createApiError(input: {
   message: string;
-  code?: ApiErrorCode;
+  code?: BackendErrorResponse['code'];
   errors?: ErrorResponseErrors;
   traceId?: string | null;
   status?: number;
@@ -238,11 +249,11 @@ export function createApiError(input: {
   };
 }
 
-export function extractBackendErrorResponse(error: unknown): ErrorResponse | null {
+export function extractBackendErrorResponse(error: unknown): BackendErrorResponse | null {
   return findErrorResponse(error);
 }
 
-export function getApiErrorCode(error: unknown): ApiErrorCode | null {
+export function getApiErrorCode(error: unknown): BackendErrorResponse['code'] | null {
   const backendError = extractBackendErrorResponse(error);
   return backendError?.code ?? null;
 }
