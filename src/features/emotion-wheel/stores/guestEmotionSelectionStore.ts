@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
 import { MAX_SELECTED_EMOTIONS } from '@/features/emotion-wheel/constants/emotion-hierarchy.ts';
 
 interface GuestEmotionSelectionState {
@@ -19,55 +18,29 @@ function selectionOrdersEqual(first: string[], second: string[]): boolean {
   );
 }
 
-export const useGuestEmotionSelectionStore = create<GuestEmotionSelectionState>()(
-  persist(
-    (set, get) => ({
-      selectionOrder: [],
-      updatedAt: null,
-      setGuestSelection: (selectionOrder) => {
-        const sanitizedSelectionOrder = sanitizeSelectionOrder(selectionOrder);
-        const currentSelectionOrder = get().selectionOrder;
+export const useGuestEmotionSelectionStore = create<GuestEmotionSelectionState>()((set, get) => ({
+  selectionOrder: [],
+  updatedAt: null,
+  setGuestSelection: (selectionOrder) => {
+    const sanitizedSelectionOrder = sanitizeSelectionOrder(selectionOrder);
+    const currentSelectionOrder = get().selectionOrder;
 
-        if (selectionOrdersEqual(currentSelectionOrder, sanitizedSelectionOrder)) {
-          return;
-        }
+    if (selectionOrdersEqual(currentSelectionOrder, sanitizedSelectionOrder)) {
+      return;
+    }
 
-        set({
-          selectionOrder: sanitizedSelectionOrder,
-          updatedAt: sanitizedSelectionOrder.length > 0 ? Date.now() : null,
-        });
-      },
-      clearGuestSelection: () => {
-        const { selectionOrder, updatedAt } = get();
+    set({
+      selectionOrder: sanitizedSelectionOrder,
+      updatedAt: sanitizedSelectionOrder.length > 0 ? Date.now() : null,
+    });
+  },
+  clearGuestSelection: () => {
+    const { selectionOrder, updatedAt } = get();
 
-        if (selectionOrder.length === 0 && updatedAt === null) {
-          return;
-        }
+    if (selectionOrder.length === 0 && updatedAt === null) {
+      return;
+    }
 
-        set({ selectionOrder: [], updatedAt: null });
-      },
-    }),
-    {
-      name: 'guest-emotion-selection',
-      storage: createJSONStorage(() => sessionStorage),
-      version: 2,
-      migrate: (persistedState) => {
-        if (!persistedState || typeof persistedState !== 'object') {
-          return persistedState;
-        }
-
-        const state = persistedState as Partial<GuestEmotionSelectionState>;
-
-        return {
-          ...state,
-          selectionOrder: sanitizeSelectionOrder(state.selectionOrder ?? []),
-          updatedAt: state.updatedAt ?? null,
-        };
-      },
-      partialize: (state) => ({
-        selectionOrder: sanitizeSelectionOrder(state.selectionOrder),
-        updatedAt: state.updatedAt,
-      }),
-    },
-  ),
-);
+    set({ selectionOrder: [], updatedAt: null });
+  },
+}));

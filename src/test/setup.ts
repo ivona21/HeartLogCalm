@@ -1,9 +1,13 @@
+import { resetAgreementStatus } from '@/features/auth/agreementState';
 import '@testing-library/jest-dom/vitest';
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { server } from './msw/server';
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  resetAgreementStatus();
+});
 afterAll(() => server.close());
 
 Object.defineProperty(window, 'matchMedia', {

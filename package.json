@@ -5,7 +5,8 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite --port 5000 --host",
-    "prebuild": "npm run generate:emotions",
+    "prebuild": "npm run legal:verify && npm run generate:emotions",
+    "precheck": "node scripts/prepare-legal.mjs",
     "build": "vite build",
     "generate:emotions": "node scripts/generate-emotions.mjs",
     "preview": "vite preview",
@@ -16,6 +17,8 @@
     "api:generate": "orval --config ./orval.config.ts",
     "api:watch": "orval --config ./orval.config.ts --watch",
     "api:check": "orval --config ./orval.config.ts --fail-on-warnings",
+    "legal:verify": "node scripts/prepare-legal.mjs",
+    "legal:verify:production": "LEGAL_RELEASE_MODE=production node scripts/prepare-legal.mjs",
     "db:push": "drizzle-kit push"
   },
   "lint-staged": {
@@ -79,9 +82,11 @@
     "react-dom": "^18.3.1",
     "react-hook-form": "^7.71.1",
     "react-icons": "^5.4.0",
+    "react-markdown": "^10.1.0",
     "react-resizable-panels": "^2.1.7",
     "react-router-dom": "^7.9.6",
     "recharts": "^2.15.2",
+    "remark-gfm": "^4.0.1",
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7",
     "tw-animate-css": "^1.2.5",

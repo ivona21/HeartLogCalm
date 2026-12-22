@@ -1,4 +1,8 @@
 import { Suspense, lazy } from 'react';
+import {
+  AgreementUpdateGate,
+  AgreementUpdateLayout,
+} from '@/features/auth/components/AgreementUpdateGate.tsx';
 import { createBrowserRouter } from 'react-router-dom';
 import { ProtectedRoute } from '@/shared/routing/ProtectedRoute.tsx';
 import { GuestOnlyRoute } from '@/shared/routing/GuestOnlyRoute.tsx';
@@ -16,6 +20,8 @@ import AppLayout from '@/components/layout/AppLayout.tsx';
 import AppSectionPlaceholder from '@/pages/app-section-placeholder.tsx';
 import AccountPage from '@/pages/account.tsx';
 import SettingsPage from '@/pages/settings.tsx';
+import PrivacyPolicyPage from '@/pages/privacy-policy.tsx';
+import TermsPage from '@/pages/terms.tsx';
 
 const routes = [
   {
@@ -51,6 +57,22 @@ const routes = [
     element: <ResetPasswordPage />,
   },
   {
+    path: '/privacy-policy',
+    element: (
+      <AppLayout>
+        <PrivacyPolicyPage />
+      </AppLayout>
+    ),
+  },
+  {
+    path: '/terms',
+    element: (
+      <AppLayout>
+        <TermsPage />
+      </AppLayout>
+    ),
+  },
+  {
     path: '/dashboard',
     element: (
       <ProtectedRoute>
@@ -83,7 +105,9 @@ const routes = [
     element: (
       <ProtectedRoute>
         <AppLayout>
-          <EntriesPage />
+          <AgreementUpdateGate inline>
+            <EntriesPage />
+          </AgreementUpdateGate>
         </AppLayout>
       </ProtectedRoute>
     ),
@@ -160,4 +184,6 @@ if (import.meta.env.DEV) {
   });
 }
 
-export const router = createBrowserRouter(routes);
+export const router = createBrowserRouter([
+  { element: <AgreementUpdateLayout />, children: routes },
+]);

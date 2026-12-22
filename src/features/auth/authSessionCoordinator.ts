@@ -1,5 +1,7 @@
 const AUTH_SESSION_CHANGE = 'heartlog:auth-session-change';
 const AUTH_SESSION_STORAGE_KEY = 'heartlog:auth-session-change';
+const AGREEMENT_ACCEPTANCE_CHANGE = 'heartlog:agreement-acceptance-change';
+const JOURNAL_CONSENT_CHANGE = 'heartlog:journal-consent-change';
 
 let authGeneration = 0;
 let channel: BroadcastChannel | null = null;
@@ -21,8 +23,8 @@ export function invalidateAuthGeneration(): number {
   return authGeneration;
 }
 
-export function broadcastAuthChange(): void {
-  const signal = { type: AUTH_SESSION_CHANGE, id: createSignalId(), timestamp: Date.now() };
+function broadcastChange(type: string): void {
+  const signal = { type, id: createSignalId(), timestamp: Date.now() };
 
   if (typeof window === 'undefined') return;
 
@@ -42,14 +44,14 @@ export function broadcastAuthChange(): void {
   }
 }
 
-export function subscribeToAuthChanges(onChange: () => void): () => void {
+function subscribeToChanges(type: string, onChange: () => void): () => void {
   if (typeof window === 'undefined') return () => undefined;
 
   const seenSignalIds = new Set<string>();
   const handleSignal = (value: unknown) => {
     if (!value || typeof value !== 'object') return;
     const signal = value as { type?: unknown; id?: unknown };
-    if (signal.type !== AUTH_SESSION_CHANGE || typeof signal.id !== 'string') return;
+    if (signal.type !== type || typeof signal.id !== 'string') return;
     if (seenSignalIds.has(signal.id)) return;
     seenSignalIds.add(signal.id);
     onChange();
@@ -80,3 +82,14 @@ export function subscribeToAuthChanges(onChange: () => void): () => void {
     channel?.removeEventListener('message', handleMessage);
   };
 }
+
+export const broadcastAuthChange = () => broadcastChange(AUTH_SESSION_CHANGE);
+export const subscribeToAuthChanges = (onChange: () => void) =>
+  subscribeToChanges(AUTH_SESSION_CHANGE, onChange);
+export const broadcastJournalConsentChange = () => broadcastChange(JOURNAL_CONSENT_CHANGE);
+export const subscribeToJournalConsentChanges = (onChange: () => void) =>
+  subscribeToChanges(JOURNAL_CONSENT_CHANGE, onChange);
+
+export const broadcastAgreementAcceptance = () => broadcastChange(AGREEMENT_ACCEPTANCE_CHANGE);
+export const subscribeToAgreementAcceptance = (onChange: () => void) =>
+  subscribeToChanges(AGREEMENT_ACCEPTANCE_CHANGE, onChange);
