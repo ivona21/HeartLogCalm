@@ -1,15 +1,16 @@
+import * as SaveEmotionModalModule from './SaveEmotionModal';
 import { legalRelease } from '@/lib/legal';
 import { AgreementUpdateLayout } from '@/features/auth/components/AgreementUpdateGate';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-router-dom', async () => ({
   ...(await vi.importActual<typeof import('react-router-dom')>('react-router-dom')),
   useBlocker: () => ({ state: 'unblocked' }),
 }));
 import { useAuthStore } from '@/features/auth/stores/authStore';
-import { renderWithProviders, screen, userEvent, waitFor } from '@/test/render';
+import { act, renderWithProviders, screen, userEvent, waitFor } from '@/test/render';
 import { server } from '@/test/msw/server';
 import { Wheel } from './Wheel';
 
@@ -57,6 +58,7 @@ function setupBackend() {
 }
 
 describe('Wheel journal privacy behavior', () => {
+  afterEach(() => vi.restoreAllMocks());
   beforeEach(() => {
     sessionStorage.clear();
     localStorage.clear();
@@ -243,6 +245,44 @@ describe('Wheel journal privacy behavior', () => {
     available = true;
     await user.dblClick(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+  });
+  it('ignores a queued Retry callback after success and allows saving a new draft', async () => {
+    setupAuthenticatedUser();
+    setupBackend();
+    useAuthStore.setState({ user: { ...baseUser, journalConsent: 'granted' } });
+    let available = false;
+    const saved = vi.fn(() => HttpResponse.json({ success: true, data: { entryId: 'entry-1' } }));
+    server.use(
+      http.get('*/api/agreements/me', () =>
+        available ? HttpResponse.json(agreements()) : new HttpResponse(null, { status: 503 }),
+      ),
+      http.post('*/api/emotion-entries', saved),
+    );
+    const OriginalSaveModal = SaveEmotionModalModule.SaveEmotionModal;
+    let queuedRetry!: Parameters<typeof OriginalSaveModal>[0]['onConfirm'];
+    vi.spyOn(SaveEmotionModalModule, 'SaveEmotionModal').mockImplementation((props) => {
+      if (props.agreementCheck === 'error') queuedRetry = props.onConfirm;
+      return <OriginalSaveModal {...props} />;
+    });
+    renderWithProviders(<Wheel />, { route: '/emotion-wheel' });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /joy/i }));
+    await user.click(screen.getByLabelText(/continue with selected emotions/i));
+    await user.type(screen.getByRole('textbox', { name: 'Reflection' }), 'Retry this draft');
+    await user.click(screen.getByRole('button', { name: /save entry/i }));
+    await screen.findByRole('alert');
+    available = true;
+    // Deliver both click callbacks before React commits closing the old dialog.
+    await act(async () => {
+      await queuedRetry('Retry this draft');
+      await queuedRetry('Retry this draft');
+    });
+    expect(saved).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: /joy/i }));
+    await user.click(screen.getByLabelText(/continue with selected emotions/i));
+    await user.type(screen.getByRole('textbox', { name: 'Reflection' }), 'A new draft');
+    await user.click(screen.getByRole('button', { name: /save entry/i }));
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(2));
   });
   it.each(['agreements_required', 'legal_content_outdated'])(
     'keeps the draft and authentication after a save returns %s',

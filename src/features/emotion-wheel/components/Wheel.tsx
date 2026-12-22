@@ -404,12 +404,14 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
     }
 
     saveBusy.current = true;
+    let saved = false;
     try {
       await createEmotionEntryMutation.mutateAsync({
         emotionKeys: selectionOrder,
         primaryEmotionKey,
         comment,
       });
+      saved = true;
     } catch (error) {
       const apiError = normalizeApiError(error);
 
@@ -431,7 +433,8 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
 
       throw error;
     } finally {
-      saveBusy.current = false;
+      // Keep a completed draft locked against callbacks queued before the dialog closes.
+      if (!saved) saveBusy.current = false;
     }
 
     setSaveModalOpen(false);
@@ -683,7 +686,11 @@ export const Wheel = ({ mode = DEFAULT_WHEEL_DISPLAY_MODE, onSelect }: WheelProp
           isAuthenticated={isAuthenticated}
           selectionCount={selected.size}
           selectedColors={selectedHeartColors}
-          onHeartClick={() => setSaveModalOpen(true)}
+          onHeartClick={() => {
+            if (createEmotionEntryMutation.isPending) return;
+            saveBusy.current = false;
+            setSaveModalOpen(true);
+          }}
         />
       </svg>
       <AuthPromptModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
